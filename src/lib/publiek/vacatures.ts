@@ -27,7 +27,7 @@ export function naarPubliek(v: Vacancy): PubliekeVacature {
     titel: v.title,
     soort: v.kind,
     plaatsen: v.positions,
-    urenPerWeek: v.hoursPerWeekQuarters === null ? null : v.hoursPerWeekQuarters / 4,
+    urenPerWeek: v.hoursPerWeekQuarters === null ? null : v.hoursPerWeekQuarters / 100,
     omschrijving: v.description,
     geopendOp: v.openedOn ? v.openedOn.toISOString() : null,
   }
