@@ -282,3 +282,28 @@ Moneybird-facturen worden uitsluitend getoond en doen geen walletboeking.
 Bestaande CRM-abonnementen schakelen per stuk over na het koppelen van hun
 reeks. Wijzigen, pauzeren en heractiveren via de Wallet zijn voor gekoppelde
 reeksen nog niet beschikbaar.
+
+## Nalezen van jamesrobinson.nl
+
+Onder **Marketing → Website → Nalezen** lezen we elke pagina van de nieuwe
+website na en geven we akkoord; de website laat alleen pagina's met akkoord
+in Google. Hoe het werkt staat in
+[de beheerdershandleiding](documenten/marketing-website/beheerdershandleiding.md#nalezen).
+
+**De migratie.** `0067_website_nalezen` maakt de tabellen `website_pages` en
+`website_page_events` aan (met RLS aan) en wijzigt geen bestaande tabellen.
+Een deploy van de productiebranch draait hem vanzelf (`npm run db:migrate` in
+`netlify.toml`); previews doen dat bewust niet. Liever met de hand in
+Supabase: plak `drizzle/supabase-update.sql` in de SQL-editor en druk op Run.
+Wat er al staat, wordt overgeslagen.
+
+**Omgevingsvariabelen in Netlify:**
+
+| Naam | Waarde |
+|---|---|
+| `WEBSITE_URL` | het adres van de website zonder slash aan het eind, bijvoorbeeld `https://jamesrobinson.nl` (of de Netlify-URL zolang de site nog niet live is). Het portaal haalt daar de lijst met pagina's op (`/api/paginas`) en linkt ernaar. |
+| `PUBLIEK_API_TOKEN` | dezelfde sleutel als bij de website. Die bestond al voor de openbare API; het portaal gebruikt hem nu ook om de lijst met pagina's op te halen. |
+| `WEBSITE_REVALIDATE_URL` en `WEBSITE_REVALIDATE_SECRET` | optioneel: het seinadres van de website. Na elke statuswijziging seint het portaal `nagelezen`, zodat de site meteen weet wat er akkoord is. |
+
+Netlify leest een nieuwe variabele pas bij de volgende build: zet ze eerst en
+deploy daarna opnieuw.

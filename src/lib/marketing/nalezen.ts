@@ -1,0 +1,188 @@
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { db } from '@/db'
+import { users, websitePageEvents, websitePages } from '@/db/schema'
+import {
+  NalezenFout,
+  leesPaginasAntwoord,
+  naarAkkoordLijst,
+  planSync,
+  statusVelden,
+  vraagtBeoordelaar,
+  type AkkoordPagina,
+  type ReviewStatus,
+  type SitePagina,
+} from './nalezen-regels'
+import { magMarketing } from './registers'
+
+/* -------------------------------------------------------------------------
+   Nalezen van jamesrobinson.nl: alles wat de database raakt. De regels zelf
+   staan in nalezen-regels.ts en zijn daar zonder database getest.
+   ------------------------------------------------------------------------- */
+
+type Gebruiker = { id: string; role: string }
+
+/* ------------------------------- Ophalen ------------------------------- */
+
+/**
+ * Vraagt de website welke pagina's er zijn: GET ${WEBSITE_URL}/api/paginas,
+ * met dezelfde sleutel als de openbare API (PUBLIEK_API_TOKEN).
+ */
+export async function haalPaginasVanSite(): Promise<{ paginas: SitePagina[]; overgeslagen: string[] }> {
+  const basis = process.env.WEBSITE_URL?.trim().replace(/\/+$/, '')
+  const sleutel = process.env.PUBLIEK_API_TOKEN
+  if (!basis) throw new NalezenFout('WEBSITE_URL is niet ingesteld. Zet hem in Netlify, bijvoorbeeld https://jamesrobinson.nl.')
+  if (!sleutel) throw new NalezenFout('PUBLIEK_API_TOKEN is niet ingesteld. Zonder die sleutel geeft de website de lijst niet.')
+  let res: Response
+  try {
+    res = await fetch(`${basis}/api/paginas`, {
+      headers: { authorization: `Bearer ${sleutel}`, accept: 'application/json' },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(15000),
+    })
+  } catch {
+    throw new NalezenFout('De website gaf geen antwoord. Er is niets gewijzigd; probeer het zo opnieuw.')
+  }
+  if (res.status === 401) throw new NalezenFout('De website weigerde de sleutel. Staat PUBLIEK_API_TOKEN bij het portaal en de website gelijk?')
+  if (!res.ok) throw new NalezenFout(`De website gaf een fout (HTTP ${res.status}). Er is niets gewijzigd.`)
+  let json: unknown
+  try {
+    json = await res.json()
+  } catch {
+    throw new NalezenFout('De website gaf een antwoord dat we niet begrijpen. Er is niets gewijzigd.')
+  }
+  return leesPaginasAntwoord(json)
+}
+
+export type SyncUitslag = { totaal: number; nieuw: number; terug: number; weg: number; overgeslagen: string[] }
+
+/** Zet wat de site meldt in de database. Status en notities blijven altijd staan. */
+export async function synchroniseer(gemeld: SitePagina[], nu = new Date()): Promise<Omit<SyncUitslag, 'overgeslagen'>> {
+  return db.transaction(async (tx) => {
+    const bestaand = await tx.select({ id: websitePages.id, path: websitePages.path, removedAt: websitePages.removedAt }).from(websitePages)
+    const plan = planSync(bestaand, gemeld, nu)
+    // In stukken, zodat een grote site niet tegen de grens van het aantal parameters loopt.
+    for (let i = 0; i < plan.gemeld.length; i += 500) {
+      await tx
+        .insert(websitePages)
+        .values(plan.gemeld.slice(i, i + 500))
+        .onConflictDoUpdate({
+          target: websitePages.path,
+          set: {
+            title: sql`excluded.title`,
+            kind: sql`excluded.kind`,
+            section: sql`excluded.section`,
+            lastSeenAt: sql`excluded.last_seen_at`,
+            removedAt: sql`NULL`,
+            updatedAt: nu,
+          },
+        })
+    }
+    if (plan.weg.length) {
+      await tx
+        .update(websitePages)
+        .set({ removedAt: nu, updatedAt: nu })
+        .where(inArray(websitePages.id, plan.weg.map((w) => w.id)))
+    }
+    return { totaal: plan.gemeld.length, nieuw: plan.nieuw.length, terug: plan.terug.length, weg: plan.weg.length }
+  })
+}
+
+/* ---------------------------- Status wijzigen ---------------------------- */
+
+/**
+ * Zet de status en/of de notities van een of meer pagina's, met per gewijzigde
+ * pagina een regel in het logboek. Geeft terug of er een status veranderde,
+ * zodat de aanroeper de website kan seinen.
+ */
+export async function wijzigPaginas(ids: string[], wijziging: { status?: ReviewStatus; notes?: string | null }, door: Gebruiker, nu = new Date()): Promise<{ gewijzigd: number; statusGewijzigd: boolean }> {
+  if (!magMarketing(door.role, 'bewerken')) throw new NalezenFout('Alleen het team kan pagina’s nalezen.')
+  const uniek = [...new Set(ids.filter(Boolean))]
+  if (!uniek.length) throw new NalezenFout('Kies eerst een of meer pagina’s.')
+  return db.transaction(async (tx) => {
+    const huidig = await tx.select().from(websitePages).where(inArray(websitePages.id, uniek))
+    if (huidig.length !== uniek.length) throw new NalezenFout('Een van de pagina’s bestaat niet meer. Herlaad de lijst.')
+    // Pagina's met dezelfde nieuwe waarden gaan in één update: bij "selectie
+    // akkoord" zijn dat er tientallen, en een query per pagina telt op.
+    const groepen = new Map<string, { velden: ReturnType<typeof statusVelden>; notes: string | null; ids: string[] }>()
+    const regels: (typeof websitePageEvents.$inferInsert)[] = []
+    let statusGewijzigd = false
+    for (const p of huidig) {
+      const naar = wijziging.status ?? p.status
+      const notes = wijziging.notes === undefined ? p.notes : wijziging.notes?.trim() || null
+      if (naar === p.status && notes === p.notes) continue
+      if (vraagtBeoordelaar(p.status, naar) && !magMarketing(door.role, 'beoordelen')) {
+        throw new NalezenFout(naar === 'akkoord' ? 'Alleen een beheerder geeft akkoord.' : 'Alleen een beheerder trekt een akkoord in.')
+      }
+      const velden = statusVelden(p, naar, door.id, nu)
+      const sleutel = JSON.stringify([velden, notes])
+      const g = groepen.get(sleutel) ?? { velden, notes, ids: [] }
+      g.ids.push(p.id)
+      groepen.set(sleutel, g)
+      regels.push({ pageId: p.id, status: naar, notes, userId: door.id, createdAt: nu })
+      if (naar !== p.status) statusGewijzigd = true
+    }
+    for (const g of groepen.values()) {
+      await tx.update(websitePages).set({ ...g.velden, notes: g.notes, updatedAt: nu }).where(inArray(websitePages.id, g.ids))
+    }
+    if (regels.length) await tx.insert(websitePageEvents).values(regels)
+    return { gewijzigd: regels.length, statusGewijzigd }
+  })
+}
+
+/* --------------------------------- Lezen --------------------------------- */
+
+export async function lijstWebsitePaginas() {
+  return db
+    .select({
+      id: websitePages.id,
+      path: websitePages.path,
+      title: websitePages.title,
+      kind: websitePages.kind,
+      section: websitePages.section,
+      status: websitePages.status,
+      notes: websitePages.notes,
+      approvedAt: websitePages.approvedAt,
+      approvedBy: websitePages.approvedBy,
+      door: sql<string | null>`coalesce(${users.name}, ${users.email})`,
+      lastSeenAt: websitePages.lastSeenAt,
+      removedAt: websitePages.removedAt,
+      updatedAt: websitePages.updatedAt,
+    })
+    .from(websitePages)
+    .leftJoin(users, eq(users.id, websitePages.approvedBy))
+    .orderBy(asc(websitePages.path))
+}
+
+/** Het logboek van deze pagina's, nieuwste eerst. Eén query voor alle zichtbare regels. */
+export async function logboek(pageIds: string[]) {
+  if (!pageIds.length) return []
+  return db
+    .select({
+      id: websitePageEvents.id,
+      pageId: websitePageEvents.pageId,
+      status: websitePageEvents.status,
+      notes: websitePageEvents.notes,
+      createdAt: websitePageEvents.createdAt,
+      door: sql<string | null>`coalesce(${users.name}, ${users.email})`,
+    })
+    .from(websitePageEvents)
+    .leftJoin(users, eq(users.id, websitePageEvents.userId))
+    .where(inArray(websitePageEvents.pageId, pageIds))
+    .orderBy(desc(websitePageEvents.createdAt))
+}
+
+/** Voor de openbare API: wat akkoord is en nog op de site staat. */
+export async function akkoordVoorSite(): Promise<AkkoordPagina[]> {
+  const rijen = await db
+    .select({
+      path: websitePages.path,
+      status: websitePages.status,
+      approvedAt: websitePages.approvedAt,
+      removedAt: websitePages.removedAt,
+      door: users.name,
+    })
+    .from(websitePages)
+    .leftJoin(users, eq(users.id, websitePages.approvedBy))
+    .where(and(eq(websitePages.status, 'akkoord'), isNull(websitePages.removedAt)))
+  return naarAkkoordLijst(rijen)
+}

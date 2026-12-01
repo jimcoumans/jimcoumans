@@ -9,6 +9,7 @@ const BLADEN = [
   { href: '/beheer/marketing/website/architectuur', label: 'Architectuur', key: 'architectuur' },
   { href: '/beheer/marketing/website/content', label: 'Content', key: 'content' },
   { href: '/beheer/marketing/website/matrix', label: 'Contentmatrix', key: 'matrix' },
+  { href: '/beheer/marketing/website/nalezen', label: 'Nalezen', key: 'nalezen' },
 ] as const
 
 export function WebsiteTabs({ actief }: { actief: (typeof BLADEN)[number]['key'] }) {

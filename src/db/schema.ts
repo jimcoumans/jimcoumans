@@ -5136,3 +5136,79 @@ export type MarketingContentItem = typeof marketingContentItems.$inferSelect
 export type MarketingContentBlock = typeof marketingContentBlocks.$inferSelect
 export type MarketingClient = typeof marketingClients.$inferSelect
 export type MarketingRevision = typeof marketingContentRevisions.$inferSelect
+
+/* -------------------------------------------------------------------------
+   Nalezen van jamesrobinson.nl.
+
+   De nieuwe website heeft honderden pagina's, grotendeels met AI geschreven.
+   Een pagina mag pas in Google als iemand van ons hem heeft gelezen en
+   akkoord heeft gegeven. Hier staat per pagina hoe ver dat is, en in het
+   logboek wie wat wanneer deed.
+
+   De tekst zelf staat (nog) in de code van de website; dit is alleen de toets.
+   Welke pagina's er zijn, meldt de website zelf (Pagina's ophalen). Een pagina
+   die de site niet meer meldt, krijgt removed_at en blijft met zijn status en
+   notities bewaard, zodat hij bij terugkomst niet opnieuw gelezen hoeft.
+   ------------------------------------------------------------------------- */
+
+export const websiteReviewStatusEnum = pgEnum('website_review_status', ['te_lezen', 'gelezen', 'aanpassen', 'akkoord'])
+
+export const websitePages = pgTable(
+  'website_pages',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** Het pad op de site: begint met een slash, eindigt er niet op (behalve "/" zelf). */
+    path: text('path').notNull(),
+    title: text('title').notNull(),
+    /** Soort pagina volgens de site, bijvoorbeeld Dienst, Microdienst, Kennisbank, Branche. */
+    kind: text('kind'),
+    /** Onderdeel van de site, bijvoorbeeld Search of Kennisbank. */
+    section: text('section'),
+    status: websiteReviewStatusEnum('status').notNull().default('te_lezen'),
+    notes: text('notes'),
+    approvedBy: uuid('approved_by').references(() => users.id, { onDelete: 'set null' }),
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    /** De laatste keer dat de site deze pagina meldde. */
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
+    /** Staat niet meer op de site. Telt niet mee en gaat niet naar de site als akkoord. */
+    removedAt: timestamp('removed_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('website_pages_path_idx').on(t.path),
+    check('website_page_path_format', sql`${t.path} ~ '^/([^/[:space:]?#]+(/[^/[:space:]?#]+)*)?$'`),
+    check('website_page_title_not_empty', sql`length(trim(${t.title})) > 0`),
+    /*
+     * Akkoord heeft altijd een moment; elke andere status heeft geen akkoord.
+     * approved_by mag bij akkoord leeg zijn, maar alleen omdat het account van
+     * wie akkoord gaf later verwijderd kan worden (ON DELETE SET NULL). De code
+     * vult hem altijd, en het logboek bewaart wie het was.
+     */
+    check(
+      'website_page_akkoord_wie_wanneer',
+      sql`(${t.status} = 'akkoord' AND ${t.approvedAt} IS NOT NULL) OR (${t.status} <> 'akkoord' AND ${t.approvedBy} IS NULL AND ${t.approvedAt} IS NULL)`,
+    ),
+  ],
+)
+
+/** Logboek van het nalezen: append-only. Een regel wordt nooit bijgewerkt of verwijderd. */
+export const websitePageEvents = pgTable(
+  'website_page_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    pageId: uuid('page_id')
+      .notNull()
+      .references(() => websitePages.id, { onDelete: 'cascade' }),
+    /** De status na deze wijziging. */
+    status: websiteReviewStatusEnum('status').notNull(),
+    /** De notities na deze wijziging. */
+    notes: text('notes'),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('website_page_events_page_idx').on(t.pageId, t.createdAt)],
+)
+
+export type WebsitePage = typeof websitePages.$inferSelect
+export type WebsitePageEvent = typeof websitePageEvents.$inferSelect

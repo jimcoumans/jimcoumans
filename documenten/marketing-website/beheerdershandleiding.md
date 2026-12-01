@@ -6,12 +6,13 @@ Versie november 2026. Gaat over de MVP van de module in het portaal onder Market
 
 Het portaal is de bron voor de teksten van onze eigen website. WordPress is de plek waar we ze met de hand publiceren. De module schrijft niets naar WordPress en gebruikt geen AI.
 
-De module heeft vier tabbladen:
+De module heeft vijf tabbladen:
 
 - **Overzicht:** voortgang, wat goedkeuring tegenhoudt, taken per eigenaar, voortgang per branche en wat recent is gewijzigd of verouderd (langer dan 180 dagen niet aangeraakt).
 - **Architectuur:** de centrale registers. Dat zijn de onderwerpen (diensten, pakketten, doelstellingen, Engine en losse algemene pagina's), de branches, de referentieklanten, de Performance Engine en de pakketconfiguratie.
 - **Content:** alle pagina's, cases, reviews, FAQ's en insights, met filters, zoeken en een knop voor nieuwe content.
 - **Contentmatrix:** onderwerpen als rijen en branches als kolommen, met per cel de status.
+- **Nalezen:** elke pagina van de nieuwe jamesrobinson.nl, met wie hem las en wie akkoord gaf. Zie hieronder.
 
 ## Rechten
 
@@ -52,6 +53,27 @@ Elke actie controleert de rechten op de server. Een verborgen knop is geen bevei
 
    Workflow (concept, in review, goedgekeurd, gearchiveerd) en publicatie (niet gepubliceerd, gepubliceerd, teruggetrokken) zijn twee aparte statussen.
 
+## Nalezen
+
+De nieuwe website heeft honderden pagina's, grotendeels met AI geschreven. Een pagina gaat pas in Google als iemand van ons hem heeft gelezen en akkoord heeft gegeven. Dat gebeurt onder **Nalezen**. De tekst zelf staat (nog) in de code van de website: dit scherm is de toets, geen editor. Moet er iets anders, dan schrijf je dat in de notities en past het webteam het aan in de code.
+
+1. **Pagina's ophalen.** De knop rechtsboven vraagt de website welke pagina's er zijn. Nieuwe pagina's komen erbij als *te lezen*. Bij bestaande pagina's worden titel, soort en onderdeel bijgewerkt. Een pagina die de site niet meer meldt, verdwijnt uit de lijst en de telling, maar houdt zijn status en notities. Komt hij terug, dan staat alles er nog. Ophalen verandert nooit een status of notitie. Meldt de site niets, dan verandert er ook niets.
+2. **Lezen.** Elke regel heeft een link die de pagina op de site opent in een nieuw tabblad. Zet daarna de status:
+   - **te lezen:** nog niemand heeft hem gelezen;
+   - **gelezen:** gelezen, wacht op akkoord (bijvoorbeeld als een expert heeft meegekeken);
+   - **aanpassen:** er moet iets anders; schrijf in de notities wat;
+   - **akkoord:** mag in Google.
+3. **Meerdere tegelijk.** Vink regels aan (of alles op de pagina met het vakje in de kop) en geef ze in één keer een status. Notities blijven dan staan.
+4. **Geschiedenis.** Onder elke titel staat het logboek: wie wanneer welke status en notitie gaf. Het logboek wordt nooit bijgewerkt of gewist.
+
+Bovenaan staat de stand per onderdeel: hoeveel pagina's er zijn en hoeveel te lezen, gelezen, aan te passen en akkoord. Filter op onderdeel, soort en status, of zoek op titel of pad. Pagina's die niet meer op de site staan, zie je via het filter *Op de site*.
+
+**Rechten.** Iedereen van het team mag lezen, notities schrijven en de status zetten op te lezen, gelezen of aanpassen. Akkoord geven of een akkoord intrekken doet een beheerder. Bij akkoord legt het portaal vast wie en wanneer.
+
+**Naar de site.** De website leest `GET /api/publiek/website-akkoord` (met dezelfde sleutel als de rest van de openbare API) en krijgt per pagina met akkoord het pad, de naam van wie akkoord gaf en de datum. Notities gaan nooit mee. Na elke statuswijziging seint het portaal de site (`nagelezen`), zodat die het meteen weet.
+
+**Instellen.** `WEBSITE_URL` en `PUBLIEK_API_TOKEN` in Netlify, en migratie `0067_website_nalezen`. Zie [SETUP.md](../../SETUP.md#nalezen-van-jamesrobinsonnl).
+
 ## Regels die het systeem bewaakt
 
 - Een goedgekeurde tekst bewerken maakt er weer een concept van. De goedgekeurde revisie blijft bewaard.
@@ -91,7 +113,8 @@ Alleen staff en admin kunnen exporteren.
   - `src/app/beheer/marketing/website/` (overzicht, architectuur, content, `content/[id]`, matrix, `matrix/cel`);
   - `src/components/marketing/WebsiteKop.tsx`.
 - **Exportroutes:** `src/app/api/marketing/`.
-- **Tests:** `src/lib/__tests__/marketing-website.test.ts`.
+- **Nalezen:** `src/lib/marketing/nalezen-regels.ts` (de regels, zonder database), `src/lib/marketing/nalezen.ts`, `src/app/beheer/nalezen-actions.ts`, `src/app/beheer/marketing/website/nalezen/` en `src/app/api/publiek/website-akkoord/`.
+- **Tests:** `src/lib/__tests__/marketing-website.test.ts`, en voor Nalezen `nalezen.test.ts` (zonder database) en `nalezen-db.test.ts`.
 
 ## Migratie
 
