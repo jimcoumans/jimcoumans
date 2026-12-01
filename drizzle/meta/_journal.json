@@ -470,6 +470,13 @@
       "when": 1795708573458,
       "tag": "0066_wallet_retainer_bronnen",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1796119628225,
+      "tag": "0067_website_nalezen",
+      "breakpoints": true
     }
   ]
 }

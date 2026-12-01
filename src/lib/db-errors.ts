@@ -509,6 +509,15 @@ export function describeDbError(error: unknown): string | null {
       return 'Een lege opmerking kan niet.'
     case 'marketing_coverage_pk':
       return 'Deze combinatie staat al in de planning.'
+    /* --- Nalezen van de website --- */
+    case 'website_pages_path_idx':
+      return 'Deze pagina staat al in de lijst. Haal de pagina’s opnieuw op in plaats van hem met de hand toe te voegen.'
+    case 'website_page_path_format':
+      return 'Een pad begint met een slash en eindigt er niet op, bijvoorbeeld /diensten/seo.'
+    case 'website_page_title_not_empty':
+      return 'Een pagina heeft een titel nodig.'
+    case 'website_page_akkoord_wie_wanneer':
+      return 'Bij akkoord hoort wie het gaf en wanneer; bij elke andere status juist niet.'
     /* --- AI-vindbaarheid --- */
     case 'ai_meetset_naam_not_empty':
       return 'Geef de meetset een naam.'
