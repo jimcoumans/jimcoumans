@@ -58,6 +58,7 @@ export type LoginRequestResult =
 export async function createLoginToken(
   rawEmail: string,
   requestedIp?: string | null,
+  opties: { geldigMinuten?: number } = {},
 ): Promise<LoginRequestResult> {
   const email = normalizeEmail(rawEmail)
 
@@ -86,7 +87,8 @@ export async function createLoginToken(
   await db.insert(loginTokens).values({
     tokenHash: hashToken(token),
     email,
-    expiresAt: new Date(Date.now() + TOKEN_TTL_MINUTES * 60 * 1000),
+    // Een uitnodiging mag langer werken dan een gewone inloglink, maar nooit langer dan een week.
+    expiresAt: new Date(Date.now() + Math.min(opties.geldigMinuten ?? TOKEN_TTL_MINUTES, 7 * 24 * 60) * 60 * 1000),
     requestedIp: requestedIp ?? null,
   })
 

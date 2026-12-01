@@ -68,6 +68,8 @@ import { leesMoneybirdFacturen } from '@/lib/moneybird/facturen'
 import { moneybirdAbonnementenAan } from '@/lib/moneybird/abonnementen'
 import { factuurTitel, bronLabel } from '@/lib/weergave'
 import { formatDate, formatDateInput } from '@/lib/dates'
+import { zetIntelligenceStatusActie } from '@/app/beheer/intelligence-actions'
+import { INTELLIGENCE_STATUSSEN, INTELLIGENCE_STATUS_NAAM } from '@/lib/marketing/intelligence-regels'
 
 import { PRODUCTGROEPEN } from '@/lib/services'
 
@@ -190,6 +192,11 @@ export default async function KlantPage({
               >
                 {organizationStatusLabels[klant.organization.status]}
               </span>
+              {klant.organization.intelligenceStatus && (
+                <span className="rounded-full bg-jr-blue/10 px-2.5 py-0.5 text-xs text-jr-blue">
+                  Intelligence: {INTELLIGENCE_STATUS_NAAM[klant.organization.intelligenceStatus].toLowerCase()}
+                </span>
+              )}
               <form action={startMeekijken}>
                 <input type="hidden" name="organizationId" value={klant.organization.id} />
                 <button type="submit" className="rounded-full border border-gray-300 bg-white px-3 py-1 text-xs hover:border-jr-blue hover:text-jr-blue" title="Bekijk het portaal precies zoals deze klant het ziet">
@@ -254,6 +261,24 @@ export default async function KlantPage({
         {tab === 'overzicht' && (
           <div className="space-y-8">
             <KlantreisBalk stand={klantreis} slug={slug} />
+            <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white px-6 py-4 shadow-sm">
+              <div>
+                <p className="text-sm font-medium">Intelligence</p>
+                <p className="text-xs text-gray-600">
+                  {klant.organization.intelligenceStatus && klant.organization.intelligenceSinds
+                    ? `${INTELLIGENCE_STATUS_NAAM[klant.organization.intelligenceStatus]} sinds ${formatDate(klant.organization.intelligenceSinds)}. De klant ziet Jouw Intelligence op de startpagina zolang er geen wallet is.`
+                    : 'Geen Intelligence. Een aanmelding via de website zet dit vanzelf aan.'}
+                </p>
+              </div>
+              <ActionForm key={`intel-${klant.organization.intelligenceStatus ?? 'geen'}`} action={zetIntelligenceStatusActie} submitLabel="Opslaan" meldGelukt={false} resetOnSuccess={false} bevestig={false} className="flex items-center gap-2" submitClassName="bg-white text-jr-text border border-gray-300 hover:bg-gray-50">
+                <input type="hidden" name="organizationId" value={klant.organization.id} />
+                <input type="hidden" name="slug" value={slug} />
+                <select name="status" defaultValue={klant.organization.intelligenceStatus ?? ''} aria-label="Intelligence-status" className="rounded-md border border-gray-300 px-2 py-1.5 text-sm text-gray-900">
+                  <option value="">Geen Intelligence</option>
+                  {INTELLIGENCE_STATUSSEN.map((st) => (<option key={st} value={st}>{INTELLIGENCE_STATUS_NAAM[st]}</option>))}
+                </select>
+              </ActionForm>
+            </section>
             <section className="grid gap-4 sm:grid-cols-3">
               <div className="rounded-xl bg-white p-6 shadow-sm">
                 <p className="text-xs text-gray-600">Budget per maand</p>

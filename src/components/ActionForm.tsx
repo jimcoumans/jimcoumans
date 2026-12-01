@@ -48,6 +48,7 @@ export function ActionForm({
   resetOnSuccess = true,
   className = 'space-y-3',
   meldGelukt = true,
+  geluktTekst = 'Opgeslagen.',
   bevestig,
   knopInRij = false,
   concept,
@@ -61,6 +62,8 @@ export function ActionForm({
   className?: string
   /** Uit voor kleine knoppen (verwijderen, wisselen): daar is het resultaat zelf de melding. */
   meldGelukt?: boolean
+  /** Wat er staat als het gelukt is. Standaard: Opgeslagen. */
+  geluktTekst?: string
   /**
    * Vraag eerst om bevestiging. Standaard aan voor alles wat je niet
    * terugdraait (verwijderen, stopzetten, ontkoppelen, blokkeren); met
@@ -154,7 +157,7 @@ export function ActionForm({
 
       {gelukt && meldGelukt && (
         <p className="col-span-full rounded-lg bg-[#E6F7EB] px-4 py-3 text-sm text-[#1D7D3F]">
-          Opgeslagen.
+          {geluktTekst}
         </p>
       )}
 

@@ -15,6 +15,8 @@ import {
   type AanvraagStatus,
 } from '@/lib/marketing/aanvragen-regels'
 import { aanvraagBijwerkenActie, aanvraagDealActie } from '../../../aanvraag-actions'
+import { stuurPortaaltoegangActie, zetIntelligenceStatusActie } from '../../../intelligence-actions'
+import { INTELLIGENCE_STATUSSEN, INTELLIGENCE_STATUS_NAAM, autoUitnodigen } from '@/lib/marketing/intelligence-regels'
 
 /**
  * Aanvragen van jamesrobinson.nl: "Past het bij ons?" en Intelligence. De site
@@ -157,11 +159,38 @@ export default async function Aanvragen({ searchParams }: { searchParams: Promis
                       </ActionForm>
                     </td>
                     <td className="py-2 text-xs">
+                      {a.soort === 'intelligence' && (
+                        <div className="mb-3 grid gap-2 border-b border-gray-100 pb-3">
+                          <div className="font-medium text-gray-800">
+                            Intelligence{a.intelligenceStatus ? `: ${INTELLIGENCE_STATUS_NAAM[a.intelligenceStatus]}` : ''}
+                          </div>
+                          {a.klantId && (
+                            <ActionForm key={`intel-${versie}-${a.intelligenceStatus}`} action={zetIntelligenceStatusActie} submitLabel="Status opslaan" meldGelukt={false} resetOnSuccess={false} bevestig={false} className="flex flex-wrap items-center gap-2" submitClassName="bg-white text-jr-text border border-gray-300 hover:bg-gray-50">
+                              <input type="hidden" name="organizationId" value={a.klantId} />
+                              <input type="hidden" name="slug" value={a.klantSlug ?? ''} />
+                              <select name="status" defaultValue={a.intelligenceStatus ?? ''} aria-label={`Intelligence-status van ${a.klantNaam ?? a.email}`} className="rounded-md border border-gray-300 px-2 py-1 text-xs text-gray-900">
+                                <option value="">Geen Intelligence</option>
+                                {INTELLIGENCE_STATUSSEN.map((st) => (<option key={st} value={st}>{INTELLIGENCE_STATUS_NAAM[st]}</option>))}
+                              </select>
+                            </ActionForm>
+                          )}
+                          <ActionForm key={`toegang-${versie}`} action={stuurPortaaltoegangActie} submitLabel="Stuur portaaltoegang" geluktTekst="Uitnodiging verstuurd." resetOnSuccess={false} bevestig className="grid gap-1">
+                            <input type="hidden" name="id" value={a.id} />
+                            <span className="text-gray-500">
+                              {a.laatsteUitnodiging
+                                ? `Laatste uitnodiging ${moment(a.laatsteUitnodiging)}. Hooguit één per 24 uur.`
+                                : autoUitnodigen()
+                                  ? 'Nog geen uitnodiging verstuurd. Koppelt het bedrijf als dat nog niet was.'
+                                  : 'Automatisch uitnodigen staat uit. Koppelt het bedrijf als dat nog niet was.'}
+                            </span>
+                          </ActionForm>
+                        </div>
+                      )}
                       {a.dealId ? (
                         <div>
                           <div className="text-gray-800">{a.dealTitel ?? 'Deal'}</div>
                           {a.klantSlug ? (
-                            <Link href={`/beheer/klanten/${a.klantSlug}`} className="text-jr-link">Naar het bedrijf</Link>
+                            <Link href={`/beheer/klanten/${a.klantSlug}`} className="text-jr-link">Naar {a.klantNaam ?? 'het bedrijf'}</Link>
                           ) : (
                             <Link href="/beheer/pijplijn" className="text-jr-link">Naar de pijplijn</Link>
                           )}

@@ -420,7 +420,10 @@ export type NieuweDeal = {
   notes?: string | null
 }
 
-export async function maakDeal(input: NieuweDeal): Promise<Deal> {
+/** De database, of een lopende transactie. */
+type Uitvoerder = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0]
+
+export async function maakDeal(input: NieuweDeal, uitvoerder: Uitvoerder = db): Promise<Deal> {
   if (input.title.trim() === '') {
     throw new PijplijnError('Geef de deal een naam, anders weet niemand later waar het over ging.')
   }
@@ -429,7 +432,7 @@ export async function maakDeal(input: NieuweDeal): Promise<Deal> {
   // veld invoeren zonder eerst over fases na te denken.
   let stageId = input.stageId ?? null
   if (!stageId) {
-    const [eerste] = await db
+    const [eerste] = await uitvoerder
       .select({ id: pipelineStages.id })
       .from(pipelineStages)
       .where(eq(pipelineStages.active, true))
@@ -444,7 +447,7 @@ export async function maakDeal(input: NieuweDeal): Promise<Deal> {
     stageId = eerste.id
   }
 
-  const [deal] = await db
+  const [deal] = await uitvoerder
     .insert(deals)
     .values({
       organizationId: input.organizationId,

@@ -166,3 +166,67 @@ export async function verstuurMelding(m: GewoneMail): Promise<MailResult> {
   await verstuurMail(m)
   return { delivered: true, loggedToConsole: false }
 }
+
+/* ------------------------------ Uitnodiging -------------------------------- */
+
+/**
+ * De uitnodiging voor het portaal, na een aanmelding voor Intelligence: in
+ * dezelfde huisstijl als de inlogmail, met een inloglink die langer werkt.
+ *
+ * Zonder RESEND_API_KEY (lokaal) gaat hij naar de console, net als de
+ * inlogmail. Een fout van Resend komt terug bij de aanroeper.
+ */
+export async function sendUitnodigingEmail(
+  email: string,
+  inhoud: { onderwerp: string; aanhef: string; alineas: string[]; tekst: string; loginUrl: string; geldig: string },
+): Promise<MailResult> {
+  const apiKey = process.env.RESEND_API_KEY
+  const from = process.env.MAIL_FROM ?? 'James Robinson Wallet <wallet@jamesrobinson.nl>'
+  if (!apiKey) {
+    console.warn(`[mail] RESEND_API_KEY ontbreekt, geen uitnodiging verstuurd.\n[mail] Aan: ${email}\n${inhoud.tekst}\n`)
+    return { delivered: false, loggedToConsole: true }
+  }
+  const merk = await merkTekst()
+  const [eerste, tweede, slot] = inhoud.alineas.map(escapeHtml)
+  const html = `<!doctype html>
+<html lang="nl">
+  <body style="margin:0;padding:32px 16px;background:#F2F2F7;font-family:${FONT};color:${JR_BLACK};line-height:1.4;font-weight:300;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:12px;overflow:hidden;">
+      <tr>
+        <td style="background:${JR_BLACK};padding:24px 32px;">
+          <div style="color:#ffffff;font-weight:700;font-size:18px;line-height:1.1;">James Robinson</div>
+          <div style="color:${JR_BLUE};font-size:13px;margin-top:4px;">Intelligence</div>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:32px;">
+          <h1 style="margin:0 0 16px;font-size:22px;line-height:1.1;font-weight:700;color:${JR_BLUE};">${escapeHtml(inhoud.aanhef)}</h1>
+          <p style="margin:0 0 16px;font-size:15px;">${eerste ?? ''}</p>
+          <p style="margin:0 0 24px;font-size:15px;">${tweede ?? ''}</p>
+          <a href="${escapeHtml(inhoud.loginUrl)}"
+             style="display:inline-block;background:#0857C3;color:#ffffff;text-decoration:none;padding:14px 24px;border-radius:8px;font-weight:400;font-size:15px;">
+            Naar het portaal
+          </a>
+          <p style="margin:24px 0 0;font-size:13px;color:#636466;">${escapeHtml(inhoud.geldig)}</p>
+          <p style="margin:24px 0 0;font-size:15px;">${slot ?? ''}</p>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:16px 32px 24px;border-top:1px solid #E5E5E9;font-size:12px;color:#636466;">
+          ${escapeHtml(merk.regel)} | ${escapeHtml(merk.website)}
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`
+  const response = await fetch(RESEND_ENDPOINT, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from, to: [email], subject: inhoud.onderwerp, text: inhoud.tekst, html }),
+  })
+  if (!response.ok) {
+    const body = await response.text().catch(() => '')
+    throw new Error(`Resend gaf ${response.status}: ${body.slice(0, 300)}`)
+  }
+  return { delivered: true, loggedToConsole: false }
+}

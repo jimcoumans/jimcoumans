@@ -94,6 +94,13 @@ export const organizationStatusEnum = pgEnum('organization_status', [
   'former', // oud-klant
 ])
 
+/** Waar een bedrijf staat met James Robinson Intelligence. Leeg: geen Intelligence. */
+export const intelligenceStatusEnum = pgEnum('intelligence_status', [
+  'aangevraagd', // aangemeld, de eerste meting volgt
+  'actief', // er wordt gemeten en gerapporteerd
+  'gestopt',
+])
+
 /** Waar een lead vandaan komt. Vrije tekst met suggesties zou ook kunnen,
  *  maar een vaste lijst maakt "wat levert het meeste op" beantwoordbaar. */
 export const leadSourceEnum = pgEnum('lead_source', [
@@ -503,6 +510,13 @@ export const organizations = pgTable(
     nextActionOn: timestamp('next_action_on', { withTimezone: true }),
     nextActionNote: text('next_action_note'),
 
+    /* --- Intelligence ---
+       Inzicht in hoe het bedrijf ervoor staat in AI (later ook social en
+       search). Leeg: geen Intelligence. Een aanmelding via de website zet
+       dit op aangevraagd; het team zet het op actief of gestopt. */
+    intelligenceStatus: intelligenceStatusEnum('intelligence_status'),
+    intelligenceSinds: timestamp('intelligence_sinds', { withTimezone: true }),
+
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
     archivedAt: timestamp('archived_at', { withTimezone: true }),
@@ -533,6 +547,7 @@ export const organizations = pgTable(
       'organization_payment_term_positive',
       sql`${t.paymentTermDays} IS NULL OR ${t.paymentTermDays} > 0`,
     ),
+    check('organization_intelligence_compleet', sql`(${t.intelligenceStatus} IS NULL) = (${t.intelligenceSinds} IS NULL)`),
   ],
 )
 
@@ -5330,6 +5345,8 @@ export const websiteAanvragen = pgTable(
     utm: jsonb('utm').$type<Record<string, string>>(),
     /** De deal die ervan gemaakt is. Leeg tot iemand op Maak een deal klikt. */
     dealId: uuid('deal_id').references(() => deals.id, { onDelete: 'set null' }),
+    /** Het bedrijf waar deze aanvraag bij hoort. Bij Intelligence vanzelf gezet zodra de aanvraag af is. */
+    organizationId: uuid('organization_id').references(() => organizations.id, { onDelete: 'set null' }),
     status: websiteAanvraagStatusEnum('status').notNull().default('nieuw'),
     notitie: text('notitie'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -5338,6 +5355,7 @@ export const websiteAanvragen = pgTable(
   (t) => [
     index('website_aanvragen_created_idx').on(t.createdAt),
     index('website_aanvragen_email_idx').on(t.email, t.soort, t.createdAt),
+    index('website_aanvragen_org_idx').on(t.organizationId),
     check('website_aanvraag_email_format', sql`${t.email} ~ '^[^[:space:]@]+@[^[:space:]@]+\\.[^[:space:]@]{2,}$' AND length(${t.email}) <= 254`),
     check('website_aanvraag_stap_valid', sql`${t.stap} >= 0 AND ${t.stap} <= 1000`),
     check('website_aanvraag_afgerond_moment', sql`${t.afgerond} = (${t.afgerondAt} IS NOT NULL)`),
@@ -5345,6 +5363,33 @@ export const websiteAanvragen = pgTable(
 )
 
 export type WebsiteAanvraag = typeof websiteAanvragen.$inferSelect
+
+/* -------------------------------------------------------------------------
+   Uitnodigingen voor het portaal: wie wanneer een mail met een inloglink
+   kreeg. Daarmee houden we het op hooguit één uitnodiging per mailadres per
+   24 uur, en ziet het team wanneer de laatste ging.
+   ------------------------------------------------------------------------- */
+
+export const portaalUitnodigingen = pgTable(
+  'portaal_uitnodigingen',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    email: text('email').notNull(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    aanvraagId: uuid('aanvraag_id').references(() => websiteAanvragen.id, { onDelete: 'set null' }),
+    /** Wie op de knop drukte. Leeg: vanzelf, bij het afronden van de aanvraag. */
+    doorUserId: uuid('door_user_id').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('portaal_uitnodigingen_email_idx').on(t.email, t.createdAt),
+    index('portaal_uitnodigingen_org_idx').on(t.organizationId),
+  ],
+)
+
+export type PortaalUitnodiging = typeof portaalUitnodigingen.$inferSelect
 
 /* -------------------------------------------------------------------------
    De melding onder het hoofdmenu van jamesrobinson.nl.

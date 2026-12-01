@@ -4,8 +4,8 @@ import { getSessionUser } from '@/lib/auth'
 import { AppShell } from '@/components/AppShell'
 import { PaginaKop } from '@/components/PaginaKop'
 import { ActionForm } from '@/components/ActionForm'
-import { lijstSets } from '@/lib/ai-vindbaarheid'
-import { startJamesRobinson } from '../ai-actions'
+import { bedrijvenVoorMeetset, lijstSets } from '@/lib/ai-vindbaarheid'
+import { startJamesRobinson, startVoorKlant } from '../ai-actions'
 
 /**
  * AI-vindbaarheid: wordt een bedrijf genoemd als iemand ChatGPT, Gemini,
@@ -17,7 +17,7 @@ export default async function AiVindbaarheidPage() {
   if (!user) redirect('/login')
   if (user.role !== 'staff' && user.role !== 'admin') redirect('/')
 
-  const sets = await lijstSets()
+  const [sets, bedrijven] = await Promise.all([lijstSets(), bedrijvenVoorMeetset()])
   const heeftJr = sets.some((s) => s.set.organizationId === null)
 
   return (
@@ -37,6 +37,23 @@ export default async function AiVindbaarheidPage() {
           </ActionForm>
         </section>
       )}
+      <section className="mb-6 rounded-xl bg-white p-6 shadow-sm">
+        <h2 className="mb-1 text-base">Meetset voor een klant</h2>
+        <p className="mb-4 text-sm text-gray-600">
+          Heeft het bedrijf er al een, dan open je die. Anders komt er een met de naam, het domein en de concurrenten van het bedrijf; de vragen zet je er daarna in.
+        </p>
+        <ActionForm action={startVoorKlant} submitLabel="Openen of aanmaken" meldGelukt={false} className="flex flex-wrap items-end gap-3">
+          <label className="text-xs text-gray-600">
+            Bedrijf
+            <select name="organizationId" required defaultValue="" className="mt-1 block min-w-[240px] rounded-md border border-gray-300 px-2 py-1.5 text-sm text-gray-900">
+              <option value="" disabled>Kies een bedrijf</option>
+              {bedrijven.map((b) => (
+                <option key={b.id} value={b.id}>{b.naam}{b.intelligence ? ' (Intelligence)' : ''}</option>
+              ))}
+            </select>
+          </label>
+        </ActionForm>
+      </section>
       {sets.length > 0 && (
         <ul className="space-y-2">
           {sets.map(({ set, organisatie }) => (

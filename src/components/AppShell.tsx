@@ -275,10 +275,13 @@ export function AppShell({
   actief,
   breed = false,
   meekijken,
+  startLabel,
   children,
 }: {
   user: SessionUser
   actief?: string
+  /** Een ander label voor de startpagina van de klant, bijvoorbeeld Intelligence in plaats van Mijn wallet. */
+  startLabel?: string
   /** Een collega kijkt mee in het portaal van deze klant: klantmenu en een balk om te stoppen. */
   meekijken?: { naam: string; slug: string } | null
   /**
@@ -295,6 +298,7 @@ export function AppShell({
   const [open, setOpen] = useState(false)
   // Wie meekijkt, ziet het klantmenu: precies wat de klant ziet.
   const isTeam = (user.role === 'staff' || user.role === 'admin') && !meekijken
+  const klantNav = startLabel ? CLIENT_NAV.map((i) => (i.key === 'wallet' ? { ...i, label: startLabel } : i)) : CLIENT_NAV
   const groepen = TEAM_GROEPEN.map((g) => ({
     ...g,
     items: g.items.filter((i) => user.role === 'admin' || !ALLEEN_ADMIN.has(i.key)),
@@ -389,7 +393,7 @@ export function AppShell({
 
         <ul className="flex-1 space-y-0.5 overflow-y-auto px-3">
           {!isTeam &&
-            CLIENT_NAV.map((item) => <li key={item.key}>{link(item)}</li>)}
+            klantNav.map((item) => <li key={item.key}>{link(item)}</li>)}
           {isTeam && <li>{link(DASHBOARD)}</li>}
           {isTeam && <li>{link(PERFORMANCE)}</li>}
           {isTeam &&
@@ -492,7 +496,7 @@ export function AppShell({
         className="fixed inset-x-0 bottom-0 z-30 border-t border-gray-200 bg-white/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden"
       >
         <ul className={`mx-auto grid max-w-lg ${isTeam ? 'grid-cols-5' : 'grid-cols-4'}`}>
-          {(isTeam ? TEAM_TABS : CLIENT_NAV).map((item) => {
+          {(isTeam ? TEAM_TABS : klantNav).map((item) => {
             const aan = actief === item.key
             return (
               <li key={item.key}>

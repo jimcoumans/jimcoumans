@@ -79,11 +79,14 @@ export async function listSyncRuns(limit = 20) {
   return db.select().from(syncRuns).orderBy(desc(syncRuns.startedAt)).limit(limit)
 }
 
+/** De database, of een lopende transactie. */
+type Uitvoerder = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0]
+
 /**
  * Maakt een URL-veilige slug van een klantnaam.
  * Bij een botsing wordt er een nummer achter gezet.
  */
-export async function uniekeSlug(naam: string): Promise<string> {
+export async function uniekeSlug(naam: string, uitvoerder: Uitvoerder = db): Promise<string> {
   const basis =
     naam
       .toLowerCase()
@@ -93,7 +96,7 @@ export async function uniekeSlug(naam: string): Promise<string> {
       .replace(/^-+|-+$/g, '')
       .slice(0, 60) || 'klant'
 
-  const bestaand = await db
+  const bestaand = await uitvoerder
     .select({ slug: organizations.slug })
     .from(organizations)
     .where(sql`${organizations.slug} = ${basis} OR ${organizations.slug} LIKE ${basis + '-%'}`)

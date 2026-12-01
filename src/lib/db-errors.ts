@@ -525,6 +525,9 @@ export function describeDbError(error: unknown): string | null {
       return 'De stap van een aanvraag is een getal van 0 tot en met 1000.'
     case 'website_aanvraag_afgerond_moment':
       return 'Een afgeronde aanvraag heeft een moment van afronden; een open aanvraag niet.'
+    /* --- Intelligence --- */
+    case 'organization_intelligence_compleet':
+      return 'Bij een Intelligence-status hoort een datum vanaf wanneer, en zonder status juist geen datum.'
     /* --- Melding op de website --- */
     case 'website_melding_soorten_sleutel_idx':
       return 'Er is al een soort met (bijna) dezelfde naam. Kies een andere naam.'
