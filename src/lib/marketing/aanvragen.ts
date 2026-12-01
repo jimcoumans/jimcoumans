@@ -15,6 +15,7 @@ import {
   magHergebruiken,
   mailAfgerond,
   mailGestart,
+  AANVRAAG_SOORTEN,
   maakSleutel,
   sleutelKlopt,
   voegSamen,
@@ -115,7 +116,8 @@ export async function startAanvraag(start: AanvraagStart, nu = new Date()): Prom
     .returning()
   if (!rij) throw new Error('De aanvraag kon niet worden opgeslagen.')
 
-  await meld(mailGestart({ ...rij, antwoorden: {} }, beheerUrl()), rij.email)
+  // De podcast-wachtlijst is alleen een mailadres: geen mail per aanmelding.
+  if (rij.soort !== 'podcast') await meld(mailGestart({ ...rij, antwoorden: {} }, beheerUrl()), rij.email)
   return { id: rij.id, sleutel, hergebruikt: false }
 }
 
@@ -161,7 +163,7 @@ export async function vulAanvraagAan(a: AanvraagAanvulling, nu = new Date()): Pr
         extra = teamRegels(null, null, appUrl(), reden)
       }
     }
-    await meld(mailAfgerond(uitslag.na, beheerUrl(), extra), uitslag.na.email)
+    if (uitslag.na.soort !== 'podcast') await meld(mailAfgerond(uitslag.na, beheerUrl(), extra), uitslag.na.email)
   }
   return { afgerond: uitslag.na.afgerond }
 }
@@ -179,7 +181,8 @@ export type AanvraagRij = WebsiteAanvraag & {
 
 export async function lijstAanvragen(filter: { soort?: string; status?: string } = {}): Promise<AanvraagRij[]> {
   const voorwaarden = []
-  if (filter.soort === 'past_het' || filter.soort === 'intelligence') voorwaarden.push(eq(websiteAanvragen.soort, filter.soort))
+  const soort = AANVRAAG_SOORTEN.find((s) => s === filter.soort)
+  if (soort) voorwaarden.push(eq(websiteAanvragen.soort, soort))
   if (filter.status === 'nieuw' || filter.status === 'in_behandeling' || filter.status === 'afgehandeld' || filter.status === 'geen_match') {
     voorwaarden.push(eq(websiteAanvragen.status, filter.status))
   }

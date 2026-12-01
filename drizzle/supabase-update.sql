@@ -4576,3 +4576,20 @@ BEGIN
   END IF;
 END $jr_0072_samenvoegen$;
 
+-- ---------------------------------------------------------------------------
+-- 0073_aanvraag_podcast
+-- ---------------------------------------------------------------------------
+
+DO $jr_0073_aanvraag_podcast$
+BEGIN
+  IF EXISTS (SELECT 1 FROM "drizzle"."__drizzle_migrations" WHERE hash = '96c19ab5890b40835d9ca3b23a74419d0f7c88b91c6a34bc08abe20b56a9cf56') THEN
+    RAISE NOTICE 'Overgeslagen: 0073_aanvraag_podcast stond er al.';
+  ELSE
+    ALTER TYPE "public"."website_aanvraag_soort" ADD VALUE 'podcast';
+
+    INSERT INTO "drizzle"."__drizzle_migrations" ("hash", "created_at")
+    VALUES ('96c19ab5890b40835d9ca3b23a74419d0f7c88b91c6a34bc08abe20b56a9cf56', 1796166568791);
+    RAISE NOTICE 'Toegepast: 0073_aanvraag_podcast.';
+  END IF;
+END $jr_0073_aanvraag_podcast$;
+
