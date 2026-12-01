@@ -75,6 +75,43 @@ Bovenaan staat de stand per onderdeel: hoeveel pagina's er zijn en hoeveel te le
 
 **Instellen.** `WEBSITE_URL` en `PUBLIEK_API_TOKEN` in Netlify, en migratie `0067_website_nalezen`. Zie [SETUP.md](../../SETUP.md#nalezen-van-jamesrobinsonnl).
 
+### Uit de praktijk
+
+Per pagina schrijf je onder Nalezen een eigen voorbeeld uit de praktijk: een ervaring of metafoor die alleen wij zo kunnen vertellen. Begin bij de kennisbank. Het tekstvak **Uit de praktijk** staat in de laatste kolom, onder de status en notities.
+
+- **Apart van de notities.** De notities zijn feedback voor de redactie en komen nooit op de site. Het praktijkvoorbeeld is juist bedoeld voor de site.
+- **Meteen op de site.** De site toont het als apart blok zodra je het opslaat, ook als de pagina nog niet akkoord is. Na het opslaan seint het portaal de site (`nagelezen`). Leeg opslaan haalt het blok weg.
+- **Logboek.** Elke wijziging komt in de geschiedenis van de pagina (*Uit de praktijk gewijzigd* met de nieuwe tekst, of *weggehaald*). Status en notities veranderen daar niet door.
+- **Rechten.** Iedereen van het team mag het schrijven, net als notities.
+- **Naar de site.** De website leest `GET /api/publiek/website-praktijk` (met `PUBLIEK_API_TOKEN`) en krijgt `{ ok: true, paginas: [{ pad, tekst, door, op }] }`: alle pagina's met een praktijktekst die nog op de site staan, met de naam van wie het schreef (nooit het mailadres) en wanneer (ISO-datum).
+
+## Aanvragen
+
+Onder **Aanvragen** komen de aanvragen van de website binnen: *Past het bij ons?* en *Intelligence*. De site vraagt eerst alleen het mailadres en stuurt dat meteen door; daarna komen de vragen een voor een. Haakt iemand halverwege af, dan staat het mailadres er toch.
+
+1. **Mail naar sales.** Zodra het mailadres binnen is, krijgt sales@jamesrobinson.nl een mail *Nieuwe aanvraag gestart*. Is de aanvraag af, dan volgt een tweede mail met alle antwoorden. Antwoorden op de mail gaat naar de aanvrager. Een mislukte mail laat de opslag nooit mislukken; de aanvraag staat dan gewoon in het portaal.
+2. **De lijst.** Nieuwste eerst, met soort, mailadres, waar iemand begon, hoe ver hij kwam (de stap, en of hij alles heeft ingevuld) en de status. Klik op *Antwoorden* om ze te zien. Filter op soort en status.
+3. **Status en notitie.** *Nieuw*, *in behandeling*, *afgehandeld* of *geen match*, met een notitie voor het team.
+4. **Maak een deal.** Eén klik (en een tweede om te bevestigen) maakt een bedrijf, een contactpersoon en een deal in de eerste fase van de pijplijn, met bron *Inbound* en de antwoorden in de notitie van de deal. Wat al bestaat, wordt gebruikt:
+   - staat het mailadres al bij een contactpersoon van een bedrijf, dan zijn dat het bedrijf en de contactpersoon;
+   - anders een bedrijf met dezelfde naam, hetzelfde websitedomein of hetzelfde algemene mailadres;
+   - anders een nieuw bedrijf (status lead) met de bedrijfsnaam en website uit de antwoorden, of het mailadres als naam als er geen bedrijfsnaam is.
+
+   De deal krijgt jou als eigenaar en als volgende stap *Contact opnemen over de aanvraag van de website* (vandaag). Een nieuwe aanvraag gaat daarbij naar *in behandeling*. Er kan maar één deal per aanvraag zijn.
+
+Het portaal herkent bedrijfsnaam, website, naam en telefoon onder de gangbare namen van de vragen (bijvoorbeeld `bedrijfsnaam` of `bedrijf`, `website`, `naam` of `voornaam` en `achternaam`, `telefoon`).
+
+**Rechten.** Zelfde als Nalezen: iedereen van het team mag kijken, de status zetten en een deal maken.
+
+**Hoe de site praat met het portaal.** Server-tot-server, met `SOLLICITATIE_SECRET` als `Authorization: Bearer` (hetzelfde geheim als de sollicitaties; het komt nooit in de HTML van de site).
+
+- `POST /api/aanvraag` met `{ soort, email, bron?, utm? }`, waarbij `soort` `past_het` of `intelligence` is. Antwoord: `{ ok: true, id, sleutel }`. Met de sleutel mag de site alleen deze aanvraag aanvullen; het portaal bewaart er alleen een hash van. Start hetzelfde mailadres binnen 24 uur opnieuw dezelfde soort terwijl de vorige nog open en niet afgerond is, dan gaat het verder op die aanvraag (met een nieuwe sleutel; de oude werkt dan niet meer).
+- `PATCH /api/aanvraag` met `{ id, sleutel, antwoorden, stap, afgerond? }`. De antwoorden worden samengevoegd (wat meekomt overschrijft, de rest blijft staan), de stap gaat nooit terug en afgerond blijft afgerond. Antwoord: `{ ok: true, afgerond }`.
+- Grenzen: antwoorden samen hooguit 20 KB, een tekst hooguit 2000 tekens. Antwoorden zijn tekst, getal, ja/nee, leeg of een lijst met tekst of getallen.
+- Bescherming: zonder het geheim 401; een verkeerde sleutel of onbekend id 403; ongeldige invoer 422 met de reden; meer dan 60 nieuwe aanvragen per uur 429. Een gevuld lokvakje (`website` in de POST) krijgt een gewoon antwoord, maar er wordt niets opgeslagen.
+
+**Instellen.** Migratie `0069_website_aanvragen`, `SOLLICITATIE_SECRET` bij portaal en website, `RESEND_API_KEY` voor de mails, en optioneel `AANVRAAG_MAIL_AAN`. Zie [SETUP.md](../../SETUP.md#aanvragen-van-jamesrobinsonnl).
+
 ## Kwaliteit
 
 Naast Nalezen staat **Kwaliteit**. De website rekent per inhoudspagina een score uit, van 0 tot 100. Die score is een hulpmiddel om te sorteren: welke pagina moet eerst beter. Hij is gebaseerd op wat Google zegt te waarderen (ervaring uit de praktijk, eigenheid, behulpzame inhoud, leesbaarheid), maar het is geen oordeel van Google zelf. Overzichtspagina's (hubs) hebben geen score en staan hier niet.
@@ -134,7 +171,8 @@ Alleen staff en admin kunnen exporteren.
 - **Exportroutes:** `src/app/api/marketing/`.
 - **Nalezen:** `src/lib/marketing/nalezen-regels.ts` (de regels, zonder database), `src/lib/marketing/nalezen.ts`, `src/app/beheer/nalezen-actions.ts`, `src/app/beheer/marketing/website/nalezen/` en `src/app/api/publiek/website-akkoord/`.
 - **Kwaliteit:** `src/lib/marketing/kwaliteit-regels.ts` (de regels, zonder netwerk en database), `src/lib/marketing/languagetool.ts`, `src/lib/marketing/kwaliteit.ts`, `src/app/beheer/kwaliteit-actions.ts` en `src/app/beheer/marketing/website/kwaliteit/`.
-- **Tests:** `src/lib/__tests__/marketing-website.test.ts`, voor Nalezen `nalezen.test.ts` (zonder database) en `nalezen-db.test.ts`, en voor Kwaliteit `kwaliteit.test.ts` (zonder netwerk en database) en `kwaliteit-db.test.ts`.
+- **Aanvragen en Uit de praktijk:** `src/lib/marketing/aanvragen-regels.ts` (validatie, samenvoegen, sleutel, hergebruik, mails, zonder database), `src/lib/marketing/aanvragen.ts`, `src/lib/publiek/ingang.ts` (het geheim van de website), `src/app/api/aanvraag/`, `src/app/beheer/aanvraag-actions.ts`, `src/app/beheer/marketing/website/aanvragen/` en `src/app/api/publiek/website-praktijk/`.
+- **Tests:** `src/lib/__tests__/marketing-website.test.ts`, voor Nalezen `nalezen.test.ts` (zonder database) en `nalezen-db.test.ts`, voor Kwaliteit `kwaliteit.test.ts` (zonder netwerk en database) en `kwaliteit-db.test.ts`, en voor Aanvragen en Uit de praktijk `aanvragen.test.ts` (zonder netwerk en database) en `aanvragen-db.test.ts`.
 
 ## Migratie
 

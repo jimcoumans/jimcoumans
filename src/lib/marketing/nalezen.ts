@@ -2,13 +2,16 @@ import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { db } from '@/db'
 import { users, websitePageEvents, websitePages } from '@/db/schema'
 import {
+  MAX_PRAKTIJK,
   NalezenFout,
   leesPaginasAntwoord,
   naarAkkoordLijst,
+  naarPraktijkLijst,
   planSync,
   statusVelden,
   vraagtBeoordelaar,
   type AkkoordPagina,
+  type PraktijkPagina,
   type ReviewStatus,
   type SitePagina,
 } from './nalezen-regels'
@@ -146,6 +149,8 @@ export async function lijstWebsitePaginas() {
       section: websitePages.section,
       status: websitePages.status,
       notes: websitePages.notes,
+      practiceText: websitePages.practiceText,
+      practiceUpdatedAt: websitePages.practiceUpdatedAt,
       approvedAt: websitePages.approvedAt,
       approvedBy: websitePages.approvedBy,
       door: sql<string | null>`coalesce(${users.name}, ${users.email})`,
@@ -167,6 +172,7 @@ export async function logboek(pageIds: string[]) {
       pageId: websitePageEvents.pageId,
       status: websitePageEvents.status,
       notes: websitePageEvents.notes,
+      practiceText: websitePageEvents.practiceText,
       createdAt: websitePageEvents.createdAt,
       door: sql<string | null>`coalesce(${users.name}, ${users.email})`,
     })
@@ -190,4 +196,47 @@ export async function akkoordVoorSite(): Promise<AkkoordPagina[]> {
     .leftJoin(users, eq(users.id, websitePages.approvedBy))
     .where(and(eq(websitePages.status, 'akkoord'), isNull(websitePages.removedAt)))
   return naarAkkoordLijst(rijen)
+}
+
+/* ----------------------------- Uit de praktijk ----------------------------- */
+
+/**
+ * Zet het praktijkvoorbeeld van één pagina: een eigen voorbeeld of metafoor
+ * dat de site als blok op de pagina toont. Leeg haalt het blok weg. Apart van
+ * de notities, want die zijn feedback voor de redactie en gaan nooit naar de
+ * site. Elke wijziging krijgt een regel in het logboek. Geeft terug of er iets
+ * veranderde, zodat de aanroeper de website kan seinen.
+ */
+export async function wijzigPraktijk(id: string, tekst: string, door: Gebruiker, nu = new Date()): Promise<boolean> {
+  if (!magMarketing(door.role, 'bewerken')) throw new NalezenFout('Alleen het team kan een voorbeeld uit de praktijk schrijven.')
+  const nieuw = tekst.replace(/\r\n/g, '\n').trim() || null
+  if (nieuw && nieuw.length > MAX_PRAKTIJK) throw new NalezenFout(`Het voorbeeld is te lang (hooguit ${MAX_PRAKTIJK} tekens).`)
+  return db.transaction(async (tx) => {
+    const [p] = await tx.select().from(websitePages).where(eq(websitePages.id, id)).for('update').limit(1)
+    if (!p) throw new NalezenFout('Deze pagina bestaat niet meer. Herlaad de lijst.')
+    if ((p.practiceText ?? null) === nieuw) return false
+    await tx
+      .update(websitePages)
+      .set({ practiceText: nieuw, practiceBy: door.id, practiceUpdatedAt: nu, updatedAt: nu })
+      .where(eq(websitePages.id, p.id))
+    // Status en notities blijven wat ze waren; de regel zegt alleen dat het voorbeeld veranderde.
+    await tx.insert(websitePageEvents).values({ pageId: p.id, status: p.status, notes: p.notes, practiceText: nieuw ?? '', userId: door.id, createdAt: nu })
+    return true
+  })
+}
+
+/** Voor de openbare API: de praktijkvoorbeelden van pagina's die nog op de site staan. */
+export async function praktijkVoorSite(): Promise<PraktijkPagina[]> {
+  const rijen = await db
+    .select({
+      path: websitePages.path,
+      practiceText: websitePages.practiceText,
+      practiceUpdatedAt: websitePages.practiceUpdatedAt,
+      removedAt: websitePages.removedAt,
+      door: users.name,
+    })
+    .from(websitePages)
+    .leftJoin(users, eq(users.id, websitePages.practiceBy))
+    .where(and(isNull(websitePages.removedAt), sql`length(trim(${websitePages.practiceText})) > 0`))
+  return naarPraktijkLijst(rijen)
 }

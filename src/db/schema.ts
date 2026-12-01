@@ -5172,6 +5172,14 @@ export const websitePages = pgTable(
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
     /** Staat niet meer op de site. Telt niet mee en gaat niet naar de site als akkoord. */
     removedAt: timestamp('removed_at', { withTimezone: true }),
+    /**
+     * Uit de praktijk: een eigen voorbeeld of metafoor van Jim, dat de site
+     * als apart blok op de pagina zet. Openbaar, in tegenstelling tot notes
+     * (feedback voor de redactie, die nooit naar de site gaat). Leeg: geen blok.
+     */
+    practiceText: text('practice_text'),
+    practiceBy: uuid('practice_by').references(() => users.id, { onDelete: 'set null' }),
+    practiceUpdatedAt: timestamp('practice_updated_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -5204,6 +5212,12 @@ export const websitePageEvents = pgTable(
     status: websiteReviewStatusEnum('status').notNull(),
     /** De notities na deze wijziging. */
     notes: text('notes'),
+    /**
+     * Gevuld als deze regel over "Uit de praktijk" gaat: de nieuwe tekst, of
+     * een lege tekst als het blok werd weggehaald. NULL bij een gewone
+     * status- of notitieregel.
+     */
+    practiceText: text('practice_text'),
     userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -5281,3 +5295,53 @@ export const websitePageSpelling = pgTable(
 
 export type WebsitePageQuality = typeof websitePageQuality.$inferSelect
 export type WebsitePageSpelling = typeof websitePageSpelling.$inferSelect
+
+/* -------------------------------------------------------------------------
+   Aanvragen vanaf jamesrobinson.nl ("Past het bij ons?" en Intelligence).
+
+   De site vraagt eerst alleen het mailadres en stuurt dat meteen door; daarna
+   komen de vragen een voor een. Haakt iemand halverwege af, dan staat het
+   mailadres er in elk geval. De site bepaalt de vragen: antwoorden is een
+   vrij object, de stap zegt hoe ver iemand kwam.
+
+   Wie aanvult, bewijst dat met een sleutel die alleen de site kreeg bij het
+   starten. Hier staat alleen de hash van die sleutel, nooit de sleutel zelf.
+   ------------------------------------------------------------------------- */
+
+export const websiteAanvraagSoortEnum = pgEnum('website_aanvraag_soort', ['past_het', 'intelligence'])
+export const websiteAanvraagStatusEnum = pgEnum('website_aanvraag_status', ['nieuw', 'in_behandeling', 'afgehandeld', 'geen_match'])
+
+export const websiteAanvragen = pgTable(
+  'website_aanvragen',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    soort: websiteAanvraagSoortEnum('soort').notNull(),
+    email: text('email').notNull(),
+    /** sha256 (hex) van de sleutel waarmee de site deze aanvraag mag aanvullen. */
+    sleutelHash: text('sleutel_hash').notNull(),
+    /** Wat de bezoeker invulde. De sleutels bepaalt de site. */
+    antwoorden: jsonb('antwoorden').$type<Record<string, unknown>>().notNull().default({}),
+    /** Hoe ver iemand kwam: de hoogste stap die de site meldde. */
+    stap: integer('stap').notNull().default(0),
+    afgerond: boolean('afgerond').notNull().default(false),
+    afgerondAt: timestamp('afgerond_at', { withTimezone: true }),
+    /** Het pad op de site waar iemand begon. */
+    bron: text('bron'),
+    utm: jsonb('utm').$type<Record<string, string>>(),
+    /** De deal die ervan gemaakt is. Leeg tot iemand op Maak een deal klikt. */
+    dealId: uuid('deal_id').references(() => deals.id, { onDelete: 'set null' }),
+    status: websiteAanvraagStatusEnum('status').notNull().default('nieuw'),
+    notitie: text('notitie'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('website_aanvragen_created_idx').on(t.createdAt),
+    index('website_aanvragen_email_idx').on(t.email, t.soort, t.createdAt),
+    check('website_aanvraag_email_format', sql`${t.email} ~ '^[^[:space:]@]+@[^[:space:]@]+\\.[^[:space:]@]{2,}$' AND length(${t.email}) <= 254`),
+    check('website_aanvraag_stap_valid', sql`${t.stap} >= 0 AND ${t.stap} <= 1000`),
+    check('website_aanvraag_afgerond_moment', sql`${t.afgerond} = (${t.afgerondAt} IS NOT NULL)`),
+  ],
+)
+
+export type WebsiteAanvraag = typeof websiteAanvragen.$inferSelect

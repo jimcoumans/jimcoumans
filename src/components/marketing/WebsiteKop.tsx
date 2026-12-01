@@ -11,6 +11,7 @@ const BLADEN = [
   { href: '/beheer/marketing/website/matrix', label: 'Contentmatrix', key: 'matrix' },
   { href: '/beheer/marketing/website/nalezen', label: 'Nalezen', key: 'nalezen' },
   { href: '/beheer/marketing/website/kwaliteit', label: 'Kwaliteit', key: 'kwaliteit' },
+  { href: '/beheer/marketing/website/aanvragen', label: 'Aanvragen', key: 'aanvragen' },
 ] as const
 
 export function WebsiteTabs({ actief }: { actief: (typeof BLADEN)[number]['key'] }) {

@@ -7,15 +7,16 @@ import { SelecteerAlles } from '@/components/marketing/SelecteerAlles'
 import { marketingGebruiker } from '@/lib/marketing/toegang'
 import { magMarketing } from '@/lib/marketing/registers'
 import { lijstWebsitePaginas, logboek } from '@/lib/marketing/nalezen'
-import { REVIEW_STATUSSEN, STATUS_NAAM, ZONDER_ONDERDEEL, filterPaginas, siteLink, telStand, type ReviewStatus } from '@/lib/marketing/nalezen-regels'
+import { MAX_PRAKTIJK, REVIEW_STATUSSEN, STATUS_NAAM, ZONDER_ONDERDEEL, filterPaginas, siteLink, telStand, type ReviewStatus } from '@/lib/marketing/nalezen-regels'
 import { formatDate } from '@/lib/dates'
-import { paginaBijwerkenActie, paginasOphalenActie, selectieStatusActie } from '../../../nalezen-actions'
+import { paginaBijwerkenActie, paginasOphalenActie, praktijkActie, selectieStatusActie } from '../../../nalezen-actions'
 
 /**
  * Nalezen van jamesrobinson.nl. Elke pagina van de site staat hier, met wie
  * hem las en wie akkoord gaf. Een pagina gaat pas in Google als hij akkoord
  * is. De tekst zelf staat in de code van de website: dit scherm is de toets,
- * geen editor.
+ * geen editor. Alleen "Uit de praktijk" schrijf je hier: een eigen voorbeeld
+ * dat de site als apart blok op de pagina zet.
  */
 const PER_PAGINA = 100
 const SELECTIE = 'nalezen-selectie'
@@ -81,7 +82,7 @@ export default async function Nalezen({ searchParams }: { searchParams: Promise<
     <AppShell user={user} actief="mkt-website">
       <PaginaKop
         titel="Nalezen"
-        uitleg="Elke pagina van jamesrobinson.nl, met wie hem las en wie akkoord gaf. Een pagina gaat pas in Google als hij akkoord is. De tekst pas je aan in de code van de website, niet hier."
+        uitleg="Elke pagina van jamesrobinson.nl, met wie hem las en wie akkoord gaf. Een pagina gaat pas in Google als hij akkoord is. De tekst pas je aan in de code van de website, niet hier; alleen het blok Uit de praktijk schrijf je hier."
         cijfers={cijfers}
         acties={
           <ActionForm action={paginasOphalenActie} submitLabel="Pagina’s ophalen" meldGelukt={false} resetOnSuccess={false} className="flex flex-col items-end gap-2">
@@ -200,8 +201,18 @@ export default async function Nalezen({ searchParams }: { searchParams: Promise<
                             {hist.map((e) => (
                               <li key={e.id}>
                                 <span className="text-gray-500">{e.createdAt.toLocaleString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Amsterdam' })}</span>
-                                {' · '}{e.door ?? 'Onbekend'}{' · '}<Status status={e.status} />
-                                {e.notes && <p className="whitespace-pre-line text-gray-600">{e.notes}</p>}
+                                {' · '}{e.door ?? 'Onbekend'}{' · '}
+                                {e.practiceText !== null ? (
+                                  <>
+                                    <span className="text-gray-700">{e.practiceText ? 'Uit de praktijk gewijzigd' : 'Uit de praktijk weggehaald'}</span>
+                                    {e.practiceText && <p className="whitespace-pre-line text-gray-600">{e.practiceText}</p>}
+                                  </>
+                                ) : (
+                                  <>
+                                    <Status status={e.status} />
+                                    {e.notes && <p className="whitespace-pre-line text-gray-600">{e.notes}</p>}
+                                  </>
+                                )}
                               </li>
                             ))}
                           </ol>
@@ -218,6 +229,13 @@ export default async function Nalezen({ searchParams }: { searchParams: Promise<
                           {statusOpties.map((o) => (<option key={o.value} value={o.value} disabled={o.disabled && r.status !== 'akkoord'}>{o.label}</option>))}
                         </select>
                         <textarea name="notes" defaultValue={r.notes ?? ''} rows={2} aria-label={`Notities bij ${r.title}`} placeholder="Wat moet er anders?" className="min-w-[240px] rounded-md border border-gray-300 px-2 py-1.5 text-sm text-gray-900" />
+                      </ActionForm>
+                      <ActionForm key={`praktijk-${versie}`} action={praktijkActie} submitLabel="Voorbeeld opslaan" meldGelukt={false} resetOnSuccess={false} bevestig={false} className="mt-3 grid gap-1 border-t border-gray-100 pt-3" submitClassName="bg-white text-jr-text border border-gray-300 hover:bg-gray-50">
+                        <input type="hidden" name="id" value={r.id} />
+                        <label htmlFor={`praktijk-${r.id}`} className="text-xs font-medium text-gray-700">Uit de praktijk</label>
+                        <p id={`praktijk-uitleg-${r.id}`} className="text-xs text-gray-500">Je eigen voorbeeld of metafoor. Verschijnt op de pagina zodra je het opslaat. Leeg = geen blok.</p>
+                        <textarea id={`praktijk-${r.id}`} name="praktijk" defaultValue={r.practiceText ?? ''} rows={3} maxLength={MAX_PRAKTIJK} aria-describedby={`praktijk-uitleg-${r.id}`} className="min-w-[240px] rounded-md border border-gray-300 px-2 py-1.5 text-sm text-gray-900" />
+                        {r.practiceUpdatedAt && <p className="text-xs text-gray-500">Laatst gewijzigd {formatDate(r.practiceUpdatedAt)}</p>}
                       </ActionForm>
                     </td>
                   </tr>

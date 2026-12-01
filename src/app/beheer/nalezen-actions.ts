@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { requireStaff } from '@/lib/auth'
 import { describeDbError } from '@/lib/db-errors'
 import { magMarketing } from '@/lib/marketing/registers'
-import { haalPaginasVanSite, synchroniseer, wijzigPaginas } from '@/lib/marketing/nalezen'
+import { haalPaginasVanSite, synchroniseer, wijzigPaginas, wijzigPraktijk } from '@/lib/marketing/nalezen'
 import { haalEnBewaarKwaliteit } from '@/lib/marketing/kwaliteit'
 import { NalezenFout, isReviewStatus } from '@/lib/marketing/nalezen-regels'
 import { seinWebsite } from '@/lib/publiek/website'
@@ -79,5 +79,14 @@ export async function selectieStatusActie(f: FormData): Promise<ActionResult> {
     const ids = f.getAll('ids').map(String).filter(Boolean)
     const { statusGewijzigd } = await wijzigPaginas(ids, { status }, u)
     if (statusGewijzigd) await seinWebsite(['nagelezen'])
+  })
+}
+
+/** "Uit de praktijk" van één pagina. Verschijnt op de site zodra het is opgeslagen; leeg haalt het blok weg. */
+export async function praktijkActie(f: FormData): Promise<ActionResult> {
+  const u = await requireStaff()
+  return veilig(async () => {
+    const gewijzigd = await wijzigPraktijk(tekst(f, 'id'), String(f.get('praktijk') ?? ''), u)
+    if (gewijzigd) await seinWebsite(['nagelezen'])
   })
 }

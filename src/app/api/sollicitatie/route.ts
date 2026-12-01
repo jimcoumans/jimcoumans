@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
-import { safeCompare } from '@/lib/auth'
 import { vergeet } from '@/lib/cache'
+import { websiteMagSchrijven } from '@/lib/publiek/ingang'
 import {
   leesSollicitatie,
   ontvangSollicitatie,
@@ -36,24 +36,8 @@ import {
 export const dynamic = 'force-dynamic'
 export const maxDuration = 26
 
-function magBinnen(request: Request, url: URL): boolean {
-  const geheim = process.env.SOLLICITATIE_SECRET
-  /* Zonder geheim gaat de deur op slot, niet open. Een endpoint dat zonder
-     sleutel werkt "omdat hij nog niet is ingesteld" is een open deur die
-     niemand meer dichtdoet. */
-  if (!geheim || geheim.length < 16) return false
-
-  const header = request.headers.get('authorization')
-  if (header?.startsWith('Bearer ') && safeCompare(header.slice(7), geheim)) return true
-
-  const sleutel = url.searchParams.get('sleutel')
-  return sleutel !== null && safeCompare(sleutel, geheim)
-}
-
 export async function POST(request: Request) {
-  const url = new URL(request.url)
-
-  if (!magBinnen(request, url)) {
+  if (!websiteMagSchrijven(request, { ookInUrl: true })) {
     // Geen details over waarom het misging.
     return NextResponse.json({ error: 'Geen toegang' }, { status: 401 })
   }
