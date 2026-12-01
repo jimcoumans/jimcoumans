@@ -130,6 +130,22 @@ Een fout pas je aan in de code van de website, net als bij Nalezen. Daarna score
 
 **Instellen.** Migratie `0068_website_kwaliteit` en, optioneel, de LanguageTool-variabelen. Zie [SETUP.md](../../SETUP.md#kwaliteit-van-jamesrobinsonnl).
 
+## Melding
+
+Onder **Melding** schrijf je de melding die de website onder het hoofdmenu toont. Er staat hooguit één melding tegelijk aan: zet je er een aan, dan gaat de andere uit.
+
+1. **Soort kiezen.** Een soort bepaalt het label (optioneel), de kleur van het label en hoeveel tekens de tekst mag hebben. Standaard zijn er drie: *Commercieel* (label Nieuw, blauw, 45 tekens), *Alert* (label Let op, rood, 45) en *Melding* (geen label, zwart, 120).
+2. **Tekst schrijven.** De teller toont hoeveel tekens de soort toestaat; is de tekst te lang, dan kun je niet opslaan. Met een label moet de tekst op één regel passen, dus hooguit 45 tekens. Zonder label hooguit 120.
+3. **Eigen label (optioneel).** Vervangt het label van de soort, bijvoorbeeld *Event* of *Vacature*. Kan alleen bij een soort met label.
+4. **Link (optioneel).** Een pad op de site, zoals `/intelligence`, of een volledige link met `https://`.
+5. **Tonen vanaf en tot (optioneel).** Nederlandse tijd. Buiten die tijden toont de site niets, ook als de melding aan staat.
+
+Soorten voeg je onderaan toe of wijzig je daar. Kleuren alleen uit de vaste lijst: blauw, rood, oranje, paars, groen, zwart. De naam voor de website (zoals `commercieel`) ligt vast na het aanmaken. Een soort strenger maken (lager maximum, of er komt een label bij) kan pas als alle meldingen van die soort nog passen.
+
+**Naar de site.** De website leest `GET /api/publiek/website-melding` (met `PUBLIEK_API_TOKEN`) en krijgt `{ melding: { soort, label, kleur, tekst, href, maxTekens } }`, of `{ melding: null }` als er niets aan staat of de melding buiten zijn tijden valt. Het label is al opgelost: eigen label, anders dat van de soort, anders null. Bij elke wijziging seint het portaal de site (`melding`).
+
+**Instellen.** Migratie `0070_website_melding`.
+
 ## Regels die het systeem bewaakt
 
 - Een goedgekeurde tekst bewerken maakt er weer een concept van. De goedgekeurde revisie blijft bewaard.
@@ -172,7 +188,8 @@ Alleen staff en admin kunnen exporteren.
 - **Nalezen:** `src/lib/marketing/nalezen-regels.ts` (de regels, zonder database), `src/lib/marketing/nalezen.ts`, `src/app/beheer/nalezen-actions.ts`, `src/app/beheer/marketing/website/nalezen/` en `src/app/api/publiek/website-akkoord/`.
 - **Kwaliteit:** `src/lib/marketing/kwaliteit-regels.ts` (de regels, zonder netwerk en database), `src/lib/marketing/languagetool.ts`, `src/lib/marketing/kwaliteit.ts`, `src/app/beheer/kwaliteit-actions.ts` en `src/app/beheer/marketing/website/kwaliteit/`.
 - **Aanvragen en Uit de praktijk:** `src/lib/marketing/aanvragen-regels.ts` (validatie, samenvoegen, sleutel, hergebruik, mails, zonder database), `src/lib/marketing/aanvragen.ts`, `src/lib/publiek/ingang.ts` (het geheim van de website), `src/app/api/aanvraag/`, `src/app/beheer/aanvraag-actions.ts`, `src/app/beheer/marketing/website/aanvragen/` en `src/app/api/publiek/website-praktijk/`.
-- **Tests:** `src/lib/__tests__/marketing-website.test.ts`, voor Nalezen `nalezen.test.ts` (zonder database) en `nalezen-db.test.ts`, voor Kwaliteit `kwaliteit.test.ts` (zonder netwerk en database) en `kwaliteit-db.test.ts`, en voor Aanvragen en Uit de praktijk `aanvragen.test.ts` (zonder netwerk en database) en `aanvragen-db.test.ts`.
+- **Melding:** `src/lib/marketing/melding-regels.ts` (de regels, zonder database), `src/lib/marketing/melding.ts`, `src/app/beheer/melding-actions.ts`, `src/app/beheer/marketing/website/melding/`, `src/components/marketing/MeldingVelden.tsx` en `MeldingBalk.tsx`, en `src/app/api/publiek/website-melding/`.
+- **Tests:** `src/lib/__tests__/marketing-website.test.ts`, voor Nalezen `nalezen.test.ts` (zonder database) en `nalezen-db.test.ts`, voor Kwaliteit `kwaliteit.test.ts` (zonder netwerk en database) en `kwaliteit-db.test.ts`, voor Aanvragen en Uit de praktijk `aanvragen.test.ts` (zonder netwerk en database) en `aanvragen-db.test.ts`, en voor Melding `melding.test.ts` (zonder database) en `melding-db.test.ts`.
 
 ## Migratie
 
