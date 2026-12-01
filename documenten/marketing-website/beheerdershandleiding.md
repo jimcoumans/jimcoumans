@@ -6,13 +6,14 @@ Versie november 2026. Gaat over de MVP van de module in het portaal onder Market
 
 Het portaal is de bron voor de teksten van onze eigen website. WordPress is de plek waar we ze met de hand publiceren. De module schrijft niets naar WordPress en gebruikt geen AI.
 
-De module heeft vijf tabbladen:
+De module heeft zes tabbladen:
 
 - **Overzicht:** voortgang, wat goedkeuring tegenhoudt, taken per eigenaar, voortgang per branche en wat recent is gewijzigd of verouderd (langer dan 180 dagen niet aangeraakt).
 - **Architectuur:** de centrale registers. Dat zijn de onderwerpen (diensten, pakketten, doelstellingen, Engine en losse algemene pagina's), de branches, de referentieklanten, de Performance Engine en de pakketconfiguratie.
 - **Content:** alle pagina's, cases, reviews, FAQ's en insights, met filters, zoeken en een knop voor nieuwe content.
 - **Contentmatrix:** onderwerpen als rijen en branches als kolommen, met per cel de status.
 - **Nalezen:** elke pagina van de nieuwe jamesrobinson.nl, met wie hem las en wie akkoord gaf. Zie hieronder.
+- **Kwaliteit:** per pagina de kwaliteitsscore van de site, de redenen van aftrek, het verloop en de spellingcontrole. Zie hieronder.
 
 ## Rechten
 
@@ -74,6 +75,24 @@ Bovenaan staat de stand per onderdeel: hoeveel pagina's er zijn en hoeveel te le
 
 **Instellen.** `WEBSITE_URL` en `PUBLIEK_API_TOKEN` in Netlify, en migratie `0067_website_nalezen`. Zie [SETUP.md](../../SETUP.md#nalezen-van-jamesrobinsonnl).
 
+## Kwaliteit
+
+Naast Nalezen staat **Kwaliteit**. De website rekent per inhoudspagina een score uit, van 0 tot 100. Die score is een hulpmiddel om te sorteren: welke pagina moet eerst beter. Hij is gebaseerd op wat Google zegt te waarderen (ervaring uit de praktijk, eigenheid, behulpzame inhoud, leesbaarheid), maar het is geen oordeel van Google zelf. Overzichtspagina's (hubs) hebben geen score en staan hier niet.
+
+1. **Scores ophalen.** De knop rechtsboven vraagt de website de scores (`GET /api/kwaliteit`). Dat gebeurt ook vanzelf na *Pagina's ophalen* onder Nalezen. Elke meting blijft bewaard, zodat je het verloop ziet; dezelfde berekening twee keer ophalen geeft geen dubbele regel. Een score voor een pagina die nog niet onder Nalezen staat, wordt overgeslagen: haal dan eerst de pagina's op.
+2. **Bovenaan** staan de gemiddelde score, hoeveel pagina's onder de 60 zitten, hoeveel geen voorbeeld uit de praktijk hebben, hoeveel taalpunten van de site hebben en hoeveel spellingfouten volgens LanguageTool. Daaronder het gemiddelde per onderdeel.
+3. **De tabel** staat standaard op de laagste score eerst. Per pagina: de score (groen vanaf 80, oranje van 60 tot 79, rood onder 60) met de laatste metingen ernaast, de redenen van aftrek, leesbaarheid, aantal woorden, interne links, op welke andere pagina hij lijkt (overlap), of er een praktijkvoorbeeld in staat, de spellingfouten (klik om ze te zien) en de status uit Nalezen. Filter op onderdeel, soort, status in Nalezen of alleen pagina's met spellingfouten, of zoek op titel of pad.
+4. **Spelling controleren.** Per pagina met de knop in de kolom Spelling, of voor de aangevinkte pagina's (hooguit twintig per keer). Het portaal haalt de lopende tekst op bij de site (`/api/kwaliteit?pad=…&tekst=1`) en stuurt die naar LanguageTool (Nederlands). De gratis versie van LanguageTool staat maar een paar verzoeken per minuut toe; het portaal wacht daarom tussen verzoeken en doet een paar pagina's per klik. Klik nog eens voor de rest: wat het afgelopen uur al gecontroleerd is, slaat hij bij een selectie over. Met een betaald account (`LANGUAGETOOL_USERNAME` en `LANGUAGETOOL_API_KEY`) gaat het sneller.
+5. **Merk- en vaktermen** zoals James Robinson, Hulsberg, Engine, ROAS, GA4, GEO, CRO, SEO, Ahrefs en ClickUp tellen niet als fout. De lijst staat in `src/lib/marketing/kwaliteit-regels.ts` (`UITZONDERINGEN`); een term erbij is één regel.
+
+Een fout pas je aan in de code van de website, net als bij Nalezen. Daarna scores ophalen en de spelling van die pagina opnieuw controleren.
+
+**Rechten.** Zelfde als Nalezen: iedereen van het team mag kijken, scores ophalen en de spelling laten controleren.
+
+**Search Console.** Na de lancering komen indexering en prestaties uit Search Console erbij. Het portaal haalt Search Console nu alleen per site en per dag op (voor klanten, onder Performance), niet per pagina; daarvoor is nog een uitbreiding nodig.
+
+**Instellen.** Migratie `0068_website_kwaliteit` en, optioneel, de LanguageTool-variabelen. Zie [SETUP.md](../../SETUP.md#kwaliteit-van-jamesrobinsonnl).
+
 ## Regels die het systeem bewaakt
 
 - Een goedgekeurde tekst bewerken maakt er weer een concept van. De goedgekeurde revisie blijft bewaard.
@@ -114,7 +133,8 @@ Alleen staff en admin kunnen exporteren.
   - `src/components/marketing/WebsiteKop.tsx`.
 - **Exportroutes:** `src/app/api/marketing/`.
 - **Nalezen:** `src/lib/marketing/nalezen-regels.ts` (de regels, zonder database), `src/lib/marketing/nalezen.ts`, `src/app/beheer/nalezen-actions.ts`, `src/app/beheer/marketing/website/nalezen/` en `src/app/api/publiek/website-akkoord/`.
-- **Tests:** `src/lib/__tests__/marketing-website.test.ts`, en voor Nalezen `nalezen.test.ts` (zonder database) en `nalezen-db.test.ts`.
+- **Kwaliteit:** `src/lib/marketing/kwaliteit-regels.ts` (de regels, zonder netwerk en database), `src/lib/marketing/languagetool.ts`, `src/lib/marketing/kwaliteit.ts`, `src/app/beheer/kwaliteit-actions.ts` en `src/app/beheer/marketing/website/kwaliteit/`.
+- **Tests:** `src/lib/__tests__/marketing-website.test.ts`, voor Nalezen `nalezen.test.ts` (zonder database) en `nalezen-db.test.ts`, en voor Kwaliteit `kwaliteit.test.ts` (zonder netwerk en database) en `kwaliteit-db.test.ts`.
 
 ## Migratie
 

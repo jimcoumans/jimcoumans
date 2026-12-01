@@ -5212,3 +5212,72 @@ export const websitePageEvents = pgTable(
 
 export type WebsitePage = typeof websitePages.$inferSelect
 export type WebsitePageEvent = typeof websitePageEvents.$inferSelect
+
+/* -------------------------------------------------------------------------
+   Kwaliteit van jamesrobinson.nl.
+
+   De website rekent per inhoudspagina een kwaliteitsscore uit (0 tot 100):
+   een hulpmiddel om te sorteren, gebaseerd op wat Google zegt te waarderen,
+   geen oordeel van Google zelf. Het portaal haalt die op en bewaart elke
+   meting, zodat het verloop te zien is. Daarnaast laat het portaal de
+   lopende tekst door LanguageTool controleren op spelling en grammatica.
+
+   Beide tabellen zijn geschiedenis: een regel wordt nooit bijgewerkt. De
+   nieuwste regel per pagina is de huidige stand.
+   ------------------------------------------------------------------------- */
+
+/** Eén fout van LanguageTool, zoals het portaal hem bewaart. */
+export type WebsiteSpellingFout = {
+  /** De uitleg van LanguageTool, bijvoorbeeld "Mogelijke spelfout gevonden." */
+  bericht: string
+  /** Het stukje tekst eromheen, met waar de fout begint en hoe lang hij is. */
+  context: { tekst: string; begin: number; lengte: number }
+  /** Wat er fout is, letterlijk uit de tekst. */
+  fragment: string
+  /** De eerste voorstellen van LanguageTool (hooguit vijf). */
+  voorstellen: string[]
+  /** De regel van LanguageTool, bijvoorbeeld MORFOLOGIK_RULE_NL_NL. */
+  regel: string
+  categorie: string | null
+}
+
+export const websitePageQuality = pgTable(
+  'website_page_quality',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    pageId: uuid('page_id')
+      .notNull()
+      .references(() => websitePages.id, { onDelete: 'cascade' }),
+    score: integer('score').notNull(),
+    /** Het hele object dat de site voor deze pagina gaf (aftrek, leesbaarheid, overlap, ...). */
+    data: jsonb('data').$type<Record<string, unknown>>().notNull(),
+    /** Wanneer de site de score berekende. Dezelfde berekening twee keer ophalen geeft geen tweede regel. */
+    measuredAt: timestamp('measured_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('website_page_quality_page_idx').on(t.pageId, t.measuredAt),
+    check('website_page_quality_score_range', sql`${t.score} BETWEEN 0 AND 100`),
+  ],
+)
+
+export const websitePageSpelling = pgTable(
+  'website_page_spelling',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    pageId: uuid('page_id')
+      .notNull()
+      .references(() => websitePages.id, { onDelete: 'cascade' }),
+    /** De fouten die na de uitzonderingen overbleven. */
+    matches: jsonb('matches').$type<WebsiteSpellingFout[]>().notNull(),
+    count: integer('count').notNull(),
+    checkedAt: timestamp('checked_at', { withTimezone: true }).notNull().defaultNow(),
+    checkedBy: uuid('checked_by').references(() => users.id, { onDelete: 'set null' }),
+  },
+  (t) => [
+    index('website_page_spelling_page_idx').on(t.pageId, t.checkedAt),
+    check('website_page_spelling_count_not_negative', sql`${t.count} >= 0`),
+  ],
+)
+
+export type WebsitePageQuality = typeof websitePageQuality.$inferSelect
+export type WebsitePageSpelling = typeof websitePageSpelling.$inferSelect
