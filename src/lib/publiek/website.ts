@@ -10,7 +10,7 @@
    ------------------------------------------------------------------------- */
 
 /** Wat de website opnieuw opbouwt. Dezelfde namen gebruikt de website bij het ophalen. */
-export type WebsiteTag = 'vacatures' | 'content' | 'nagelezen'
+export type WebsiteTag = 'vacatures' | 'content' | 'nagelezen' | 'melding'
 
 export async function seinWebsite(tags: WebsiteTag[]): Promise<void> {
   const url = process.env.WEBSITE_REVALIDATE_URL

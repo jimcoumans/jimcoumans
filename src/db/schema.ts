@@ -5345,3 +5345,83 @@ export const websiteAanvragen = pgTable(
 )
 
 export type WebsiteAanvraag = typeof websiteAanvragen.$inferSelect
+
+/* -------------------------------------------------------------------------
+   De melding onder het hoofdmenu van jamesrobinson.nl.
+
+   Een soort bepaalt hoe een melding eruitziet: een label (optioneel, zoals
+   "Nieuw" of "Let op"), de kleur van dat label en hoeveel tekens de tekst
+   mag hebben. Met een label moet de tekst op één regel passen: hooguit 45
+   tekens. Zonder label hooguit 120.
+
+   Er staat hooguit één melding tegelijk aan; de database dwingt dat af met
+   een unieke index op de meldingen die aan staan. Dat een tekst binnen de
+   grens van zijn soort blijft, controleert de server bij elke wijziging
+   (een check kan niet in een andere tabel kijken).
+   ------------------------------------------------------------------------- */
+
+export const websiteMeldingKleurEnum = pgEnum('website_melding_kleur', ['blauw', 'rood', 'oranje', 'paars', 'groen', 'zwart'])
+
+export const websiteMeldingSoorten = pgTable(
+  'website_melding_soorten',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** Vaste naam voor de website, bijvoorbeeld "commercieel". Verandert niet meer na het aanmaken. */
+    sleutel: text('sleutel').notNull(),
+    naam: text('naam').notNull(),
+    /** Het label voor de tekst, bijvoorbeeld "Nieuw". Leeg: geen label. */
+    label: text('label'),
+    kleur: websiteMeldingKleurEnum('kleur').notNull(),
+    maxTekens: integer('max_tekens').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('website_melding_soorten_sleutel_idx').on(t.sleutel),
+    check('website_melding_soort_sleutel_format', sql`${t.sleutel} ~ '^[a-z0-9]+(-[a-z0-9]+)*$' AND length(${t.sleutel}) <= 40`),
+    check('website_melding_soort_naam_not_empty', sql`length(trim(${t.naam})) > 0`),
+    check('website_melding_soort_label_geldig', sql`${t.label} IS NULL OR (length(trim(${t.label})) > 0 AND length(${t.label}) <= 20)`),
+    check(
+      'website_melding_soort_max_tekens',
+      sql`${t.maxTekens} >= 1 AND ${t.maxTekens} <= 120 AND (${t.label} IS NULL OR ${t.maxTekens} <= 45)`,
+    ),
+  ],
+)
+
+export const websiteMeldingen = pgTable(
+  'website_meldingen',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    soortId: uuid('soort_id')
+      .notNull()
+      .references(() => websiteMeldingSoorten.id, { onDelete: 'restrict' }),
+    /** Een eigen label in plaats van dat van de soort, bijvoorbeeld "Event". Alleen bij een soort met label. */
+    label: text('label'),
+    tekst: text('tekst').notNull(),
+    /** Een pad op de site (/intelligence) of een volledige URL. Leeg: geen link. */
+    href: text('href'),
+    aan: boolean('aan').notNull().default(false),
+    /** Optioneel: alleen tonen vanaf en tot dit moment. */
+    tonenVanaf: timestamp('tonen_vanaf', { withTimezone: true }),
+    tonenTot: timestamp('tonen_tot', { withTimezone: true }),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    /** Hooguit één melding tegelijk aan. */
+    uniqueIndex('website_meldingen_een_aan_idx').on(t.aan).where(sql`${t.aan}`),
+    index('website_meldingen_soort_idx').on(t.soortId),
+    check('website_melding_tekst_geldig', sql`length(trim(${t.tekst})) > 0 AND length(${t.tekst}) <= 120`),
+    check('website_melding_label_geldig', sql`${t.label} IS NULL OR (length(trim(${t.label})) > 0 AND length(${t.label}) <= 20)`),
+    check(
+      'website_melding_href_geldig',
+      sql`${t.href} IS NULL OR (length(${t.href}) <= 500 AND ${t.href} ~ '^(/([^/[:space:]][^[:space:]]*)?|https?://[^[:space:]]+)$')`,
+    ),
+    check('website_melding_tonen_volgorde', sql`${t.tonenVanaf} IS NULL OR ${t.tonenTot} IS NULL OR ${t.tonenTot} > ${t.tonenVanaf}`),
+  ],
+)
+
+export type WebsiteMeldingSoort = typeof websiteMeldingSoorten.$inferSelect
+export type WebsiteMelding = typeof websiteMeldingen.$inferSelect

@@ -525,6 +525,28 @@ export function describeDbError(error: unknown): string | null {
       return 'De stap van een aanvraag is een getal van 0 tot en met 1000.'
     case 'website_aanvraag_afgerond_moment':
       return 'Een afgeronde aanvraag heeft een moment van afronden; een open aanvraag niet.'
+    /* --- Melding op de website --- */
+    case 'website_melding_soorten_sleutel_idx':
+      return 'Er is al een soort met (bijna) dezelfde naam. Kies een andere naam.'
+    case 'website_melding_soort_sleutel_format':
+      return 'Gebruik in de naam van de soort minstens één letter of cijfer.'
+    case 'website_melding_soort_naam_not_empty':
+      return 'Geef de soort een naam.'
+    case 'website_melding_soort_label_geldig':
+    case 'website_melding_label_geldig':
+      return 'Een label is niet leeg en hooguit 20 tekens.'
+    case 'website_melding_soort_max_tekens':
+      return 'Met een label hooguit 45 tekens, zonder label hooguit 120.'
+    case 'website_meldingen_een_aan_idx':
+      return 'Er staat al een andere melding aan. Herlaad de pagina en probeer het opnieuw.'
+    case 'website_melding_tekst_geldig':
+      return 'Een melding heeft tekst, hooguit 120 tekens.'
+    case 'website_melding_href_geldig':
+      return 'Vul een pad in zoals /intelligence, of een volledige link die met https:// begint.'
+    case 'website_melding_tonen_volgorde':
+      return 'Tonen tot moet na tonen vanaf liggen.'
+    case 'website_meldingen_soort_id_website_melding_soorten_id_fk':
+      return 'Deze soort bestaat niet (meer). Herlaad de pagina.'
     /* --- AI-vindbaarheid --- */
     case 'ai_meetset_naam_not_empty':
       return 'Geef de meetset een naam.'
