@@ -150,3 +150,19 @@ export async function verstuurMail(m: GewoneMail): Promise<void> {
     throw new Error(`De mail kon niet worden verstuurd (Resend gaf ${response.status}${body ? `: ${body.slice(0, 200)}` : ''}).`)
   }
 }
+
+/**
+ * Een melding aan het team, bijvoorbeeld een nieuwe aanvraag van de website.
+ *
+ * Net als de inlogmail: zonder RESEND_API_KEY (lokaal) gaat hij naar de
+ * console in plaats van dat er een fout komt. Een melding mag een handeling
+ * nooit laten mislukken, dus de aanroeper vangt een fout van Resend zelf af.
+ */
+export async function verstuurMelding(m: GewoneMail): Promise<MailResult> {
+  if (!process.env.RESEND_API_KEY) {
+    console.warn(`[mail] RESEND_API_KEY ontbreekt, geen mail verstuurd.\n[mail] Aan: ${m.aan}\n[mail] Onderwerp: ${m.onderwerp}\n${m.tekst}\n`)
+    return { delivered: false, loggedToConsole: true }
+  }
+  await verstuurMail(m)
+  return { delivered: true, loggedToConsole: false }
+}

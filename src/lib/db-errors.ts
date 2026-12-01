@@ -518,6 +518,13 @@ export function describeDbError(error: unknown): string | null {
       return 'Een pagina heeft een titel nodig.'
     case 'website_page_akkoord_wie_wanneer':
       return 'Bij akkoord hoort wie het gaf en wanneer; bij elke andere status juist niet.'
+    /* --- Aanvragen van de website --- */
+    case 'website_aanvraag_email_format':
+      return 'Het e-mailadres van de aanvraag klopt niet.'
+    case 'website_aanvraag_stap_valid':
+      return 'De stap van een aanvraag is een getal van 0 tot en met 1000.'
+    case 'website_aanvraag_afgerond_moment':
+      return 'Een afgeronde aanvraag heeft een moment van afronden; een open aanvraag niet.'
     /* --- AI-vindbaarheid --- */
     case 'ai_meetset_naam_not_empty':
       return 'Geef de meetset een naam.'

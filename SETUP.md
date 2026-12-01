@@ -334,3 +334,30 @@ LanguageTool. Optioneel:
 
 De spellingcontrole stuurt de tekst naar de servers van LanguageTool (of
 je eigen server). Het gaat om openbare teksten van de website.
+
+## Aanvragen van jamesrobinson.nl
+
+Onder **Marketing → Website → Aanvragen** komen de aanvragen van de website
+binnen (*Past het bij ons?* en *Intelligence*), en onder Nalezen schrijf je
+per pagina een voorbeeld *Uit de praktijk*. Hoe het werkt, en het contract
+van `POST`/`PATCH /api/aanvraag` en `GET /api/publiek/website-praktijk`, staat in
+[de beheerdershandleiding](documenten/marketing-website/beheerdershandleiding.md#aanvragen).
+
+**De migratie.** `0069_website_aanvragen` maakt de tabel `website_aanvragen`
+aan (met RLS aan) en voegt kolommen toe: `practice_text`, `practice_by` en
+`practice_updated_at` op `website_pages`, en `practice_text` op
+`website_page_events` (voor het logboek). Er wordt niets verwijderd of
+hernoemd. Net als bij Nalezen: een deploy van de productiebranch draait hem
+vanzelf, of plak `drizzle/supabase-update.sql` in de SQL-editor van Supabase.
+
+**Omgevingsvariabelen in Netlify:**
+
+| Naam | Waarde |
+|---|---|
+| `SOLLICITATIE_SECRET` | bestond al. Dezelfde waarde moet nu ook bij de website staan (alleen aan de serverkant): de site stuurt hem als `Authorization: Bearer` mee bij elke aanvraag. Zonder dit geheim (of korter dan 16 tekens) weigert `/api/aanvraag` alles. |
+| `RESEND_API_KEY` | bestond al. Zonder deze sleutel gaan de meldingen naar de serverlogs in plaats van naar de mailbox. |
+| `AANVRAAG_MAIL_AAN` | optioneel: waar de meldingen heen gaan. Standaard `sales@jamesrobinson.nl`. |
+| `APP_URL` | bestond al. Staat hij er, dan staat in elke melding een link naar het scherm Aanvragen. |
+
+De meldingen gaan vanaf `MAIL_FROM_HR` (standaard `work@jamesrobinson.nl`);
+antwoorden op de mail gaat naar de aanvrager.

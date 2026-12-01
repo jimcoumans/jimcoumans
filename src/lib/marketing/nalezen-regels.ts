@@ -242,3 +242,29 @@ export function siteLink(basis: string | undefined, pad: string): string | null 
   if (!b) return null
   return `${b}${pad === '/' ? '/' : pad}`
 }
+
+/* ------------------------------- Uit de praktijk ------------------------------- */
+
+export type PraktijkPagina = { pad: string; tekst: string; door: string | null; op: string | null }
+
+/** Zo lang mag een praktijkvoorbeeld zijn. */
+export const MAX_PRAKTIJK = 5000
+
+/**
+ * Voor GET /api/publiek/website-praktijk: alle pagina's met een niet-lege
+ * praktijktekst die nog op de site staan. `door` is de naam, nooit het
+ * mailadres; de notities gaan nooit mee.
+ */
+export function naarPraktijkLijst(
+  rijen: { path: string; practiceText: string | null; practiceUpdatedAt: Date | null; removedAt: Date | null; door: string | null }[],
+): PraktijkPagina[] {
+  return rijen
+    .filter((r) => !r.removedAt && r.practiceText && r.practiceText.trim())
+    .map((r) => ({
+      pad: r.path,
+      tekst: r.practiceText!.trim(),
+      door: r.door && !r.door.includes('@') ? r.door : null,
+      op: r.practiceUpdatedAt ? r.practiceUpdatedAt.toISOString() : null,
+    }))
+    .sort((a, b) => a.pad.localeCompare(b.pad))
+}
