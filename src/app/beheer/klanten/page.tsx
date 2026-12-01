@@ -80,6 +80,8 @@ export default async function BeheerPage({
             </>
           }
           acties={
+            <div className="flex flex-wrap items-center gap-3">
+            <a href="/beheer/samenvoegen" className="text-jr-link text-sm hover:underline">Dubbelen samenvoegen</a>
             <Paneel
               knop="+ Bedrijf toevoegen"
               titel="Bedrijf toevoegen"
@@ -123,6 +125,7 @@ export default async function BeheerPage({
                 <Field label="Naam eerste wallet" name="walletNaam" placeholder="Marketing abonnement" hint="Leeg laten geeft: Marketing abonnement" />
               </ActionForm>
             </Paneel>
+            </div>
           }
         />
 

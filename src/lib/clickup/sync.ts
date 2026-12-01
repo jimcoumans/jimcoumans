@@ -1,4 +1,4 @@
-import { eq, and, inArray } from 'drizzle-orm'
+import { eq, and, inArray, isNull } from 'drizzle-orm'
 import { db } from '@/db'
 import { organizations, wallets, ledgerEntries, syncRuns } from '@/db/schema'
 import { addEntry } from '../ledger'
@@ -101,7 +101,7 @@ async function zorgVoorWallets(
     const [bestaandeOrg] = await db
       .select({ id: organizations.id })
       .from(organizations)
-      .where(eq(organizations.name, naam))
+      .where(and(eq(organizations.name, naam), isNull(organizations.samengevoegdIn)))
       .limit(1)
 
     let organizationId = bestaandeOrg?.id

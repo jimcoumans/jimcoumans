@@ -520,8 +520,15 @@ export const organizations = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
     archivedAt: timestamp('archived_at', { withTimezone: true }),
+    /**
+     * Opgegaan in een ander bedrijf (samenvoegen van dubbelen). Alles wat kon
+     * verhuizen, staat bij dat bedrijf; deze rij blijft bewaard zoals hij was,
+     * met wat er niet mee kon. Zo raakt er bij samenvoegen niets kwijt.
+     */
+    samengevoegdIn: uuid('samengevoegd_in').references((): AnyPgColumn => organizations.id, { onDelete: 'set null' }),
   },
   (t) => [
+    check('organization_niet_in_zichzelf', sql`${t.samengevoegdIn} IS NULL OR ${t.samengevoegdIn} <> ${t.id}`),
     uniqueIndex('organizations_slug_idx').on(t.slug),
     uniqueIndex('organizations_clickup_idx').on(t.clickupCompanyId),
     index('organizations_status_idx').on(t.status),
@@ -647,8 +654,11 @@ export const contacts = pgTable(
     active: boolean('active').notNull().default(true),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    /** Opgegaan in een andere contactpersoon van hetzelfde bedrijf. Blijft bewaard, op niet-actief. */
+    samengevoegdIn: uuid('samengevoegd_in').references((): AnyPgColumn => contacts.id, { onDelete: 'set null' }),
   },
   (t) => [
+    check('contact_niet_in_zichzelf', sql`${t.samengevoegdIn} IS NULL OR ${t.samengevoegdIn} <> ${t.id}`),
     index('contacts_org_idx').on(t.organizationId),
     index('contacts_partner_idx').on(t.partnerId),
     // Een contactpersoon hangt aan een klant, aan een partner of aan niets:
@@ -1244,8 +1254,11 @@ export const users = pgTable(
     notes: text('notes'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     disabledAt: timestamp('disabled_at', { withTimezone: true }),
+    /** Klantaccount dat is opgegaan in een ander account van hetzelfde bedrijf. Blijft bewaard, geblokkeerd. */
+    samengevoegdIn: uuid('samengevoegd_in').references((): AnyPgColumn => users.id, { onDelete: 'set null' }),
   },
   (t) => [
+    check('user_niet_in_zichzelf', sql`${t.samengevoegdIn} IS NULL OR ${t.samengevoegdIn} <> ${t.id}`),
     uniqueIndex('users_email_idx').on(t.email),
     index('users_department_idx').on(t.department),
     index('users_birthday_idx').on(t.birthMonth, t.birthDay),

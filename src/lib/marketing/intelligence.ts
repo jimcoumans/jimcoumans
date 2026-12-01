@@ -99,7 +99,7 @@ export async function koppelIntelligence(
       const [c] = await tx
         .select({ id: contacts.id })
         .from(contacts)
-        .where(and(eq(contacts.organizationId, orgId), sql`lower(${contacts.email}) = ${a.email}`))
+        .where(and(eq(contacts.organizationId, orgId), sql`lower(${contacts.email}) = ${a.email}`, isNull(contacts.samengevoegdIn)))
         .limit(1)
       contactId = c?.id ?? null
     }

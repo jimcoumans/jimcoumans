@@ -102,6 +102,12 @@ export function describeDbError(error: unknown): string | null {
       return 'Er ging iets mis bij het maken van de link. Probeer het nog eens.'
     case 'company_locations_one_main':
       return 'Er is al een hoofdvestiging. Maak die eerst gewone vestiging.'
+    case 'organization_niet_in_zichzelf':
+      return 'Een bedrijf kan niet in zichzelf opgaan. Kies twee verschillende bedrijven.'
+    case 'contact_niet_in_zichzelf':
+      return 'Een contactpersoon kan niet in zichzelf opgaan. Kies twee verschillende contactpersonen.'
+    case 'user_niet_in_zichzelf':
+      return 'Een account kan niet in zichzelf opgaan. Kies twee verschillende accounts.'
     case 'contacts_one_primary_idx':
       return 'Deze klant heeft al een vaste contactpersoon. Maak eerst de ander niet-vast, of gebruik "Maak vaste contactpersoon".'
     case 'contacts_user_idx':

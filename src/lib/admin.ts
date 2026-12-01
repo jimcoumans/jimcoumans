@@ -6,7 +6,12 @@ import type { Organization } from '@/db/schema'
 
 /** Klantenlijst met totaalsaldo, voor het overzicht van het team. */
 export async function listOrganizations() {
-  const orgs = await db.select().from(organizations).orderBy(asc(sql`lower(${organizations.name})`))
+  // Een bedrijf dat in een ander is opgegaan, staat niet meer in de lijst; zijn pagina blijft bereikbaar.
+  const orgs = await db
+    .select()
+    .from(organizations)
+    .where(isNull(organizations.samengevoegdIn))
+    .orderBy(asc(sql`lower(${organizations.name})`))
 
   const walletRows = await db.select().from(wallets)
   const balances = await getWalletBalances(walletRows.map((w) => w.id))
@@ -55,7 +60,7 @@ export async function getOrganizationBySlug(slug: string) {
   const klantGebruikers = await db
     .select()
     .from(users)
-    .where(eq(users.organizationId, org.id))
+    .where(and(eq(users.organizationId, org.id), isNull(users.samengevoegdIn)))
     .orderBy(asc(users.email))
 
   return {
