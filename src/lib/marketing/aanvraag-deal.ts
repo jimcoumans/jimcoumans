@@ -1,4 +1,4 @@
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, isNull, sql } from 'drizzle-orm'
 import { db } from '@/db'
 import { contacts, organizations, websiteAanvragen } from '@/db/schema'
 import type { WebsiteAanvraag } from '@/db/schema'
@@ -51,12 +51,14 @@ export async function dealVanAanvraag(
   if (a.dealId) throw new AanvraagFout('Van deze aanvraag is al een deal gemaakt.')
   const g = crmGegevens(a.antwoorden, a.email)
   const kolommen = { id: organizations.id, name: organizations.name, slug: organizations.slug }
+  // Een bedrijf dat in een ander is opgegaan, is geen kandidaat meer.
+  const actief = isNull(organizations.samengevoegdIn)
 
   /* --- Bestaat het mailadres al? --- */
   const [bekend] = await tx
     .select({ id: contacts.id, organizationId: contacts.organizationId })
     .from(contacts)
-    .where(and(sql`lower(${contacts.email}) = ${a.email}`, sql`${contacts.organizationId} IS NOT NULL`))
+    .where(and(sql`lower(${contacts.email}) = ${a.email}`, sql`${contacts.organizationId} IS NOT NULL`, isNull(contacts.samengevoegdIn)))
     .limit(1)
 
   /* --- Het bedrijf --- */
@@ -65,18 +67,18 @@ export async function dealVanAanvraag(
     ;[org] = await tx.select(kolommen).from(organizations).where(eq(organizations.id, bekend.organizationId)).limit(1)
   }
   if (!org && g.bedrijf) {
-    ;[org] = await tx.select(kolommen).from(organizations).where(sql`lower(${organizations.name}) = lower(${g.bedrijf})`).limit(1)
+    ;[org] = await tx.select(kolommen).from(organizations).where(and(sql`lower(${organizations.name}) = lower(${g.bedrijf})`, actief)).limit(1)
   }
   const domein = domeinVan(g.website)
   if (!org && domein) {
     ;[org] = await tx
       .select(kolommen)
       .from(organizations)
-      .where(sql`regexp_replace(regexp_replace(lower(${organizations.website}), '^https?://', ''), '^www\\.', '') ~ ${`^${domein.replace(/[.]/g, '\\.')}(/|$)`}`)
+      .where(and(sql`regexp_replace(regexp_replace(lower(${organizations.website}), '^https?://', ''), '^www\\.', '') ~ ${`^${domein.replace(/[.]/g, '\\.')}(/|$)`}`, actief))
       .limit(1)
   }
   if (!org) {
-    ;[org] = await tx.select(kolommen).from(organizations).where(sql`lower(${organizations.email}) = ${a.email}`).limit(1)
+    ;[org] = await tx.select(kolommen).from(organizations).where(and(sql`lower(${organizations.email}) = ${a.email}`, actief)).limit(1)
   }
   let nieuwBedrijf = false
   if (!org) {
@@ -101,7 +103,7 @@ export async function dealVanAanvraag(
     const [inBedrijf] = await tx
       .select({ id: contacts.id })
       .from(contacts)
-      .where(and(eq(contacts.organizationId, org.id), sql`lower(${contacts.email}) = ${a.email}`))
+      .where(and(eq(contacts.organizationId, org.id), sql`lower(${contacts.email}) = ${a.email}`, isNull(contacts.samengevoegdIn)))
       .limit(1)
     contactId = inBedrijf?.id ?? null
   }

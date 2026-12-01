@@ -4543,3 +4543,36 @@ BEGIN
   END IF;
 END $jr_0071_intelligence_aanmelding$;
 
+-- ---------------------------------------------------------------------------
+-- 0072_samenvoegen
+-- ---------------------------------------------------------------------------
+
+DO $jr_0072_samenvoegen$
+BEGIN
+  IF EXISTS (SELECT 1 FROM "drizzle"."__drizzle_migrations" WHERE hash = '11393e06064e5c434ac6079d0bea1b6163994861f96381d011498b83496e5344') THEN
+    RAISE NOTICE 'Overgeslagen: 0072_samenvoegen stond er al.';
+  ELSE
+    ALTER TABLE "contacts" ADD COLUMN "samengevoegd_in" uuid;
+
+    ALTER TABLE "organizations" ADD COLUMN "samengevoegd_in" uuid;
+
+    ALTER TABLE "users" ADD COLUMN "samengevoegd_in" uuid;
+
+    ALTER TABLE "contacts" ADD CONSTRAINT "contacts_samengevoegd_in_contacts_id_fk" FOREIGN KEY ("samengevoegd_in") REFERENCES "public"."contacts"("id") ON DELETE set null ON UPDATE no action;
+
+    ALTER TABLE "organizations" ADD CONSTRAINT "organizations_samengevoegd_in_organizations_id_fk" FOREIGN KEY ("samengevoegd_in") REFERENCES "public"."organizations"("id") ON DELETE set null ON UPDATE no action;
+
+    ALTER TABLE "users" ADD CONSTRAINT "users_samengevoegd_in_users_id_fk" FOREIGN KEY ("samengevoegd_in") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;
+
+    ALTER TABLE "contacts" ADD CONSTRAINT "contact_niet_in_zichzelf" CHECK ("contacts"."samengevoegd_in" IS NULL OR "contacts"."samengevoegd_in" <> "contacts"."id");
+
+    ALTER TABLE "organizations" ADD CONSTRAINT "organization_niet_in_zichzelf" CHECK ("organizations"."samengevoegd_in" IS NULL OR "organizations"."samengevoegd_in" <> "organizations"."id");
+
+    ALTER TABLE "users" ADD CONSTRAINT "user_niet_in_zichzelf" CHECK ("users"."samengevoegd_in" IS NULL OR "users"."samengevoegd_in" <> "users"."id");
+
+    INSERT INTO "drizzle"."__drizzle_migrations" ("hash", "created_at")
+    VALUES ('11393e06064e5c434ac6079d0bea1b6163994861f96381d011498b83496e5344', 1796165647380);
+    RAISE NOTICE 'Toegepast: 0072_samenvoegen.';
+  END IF;
+END $jr_0072_samenvoegen$;
+

@@ -12,6 +12,7 @@ import { parseQuantityToHundredths } from '@/lib/quantity'
 import { describeDbError } from '@/lib/db-errors'
 import type { ActionResult } from './actions'
 import { vergeet } from '@/lib/cache'
+import { maakAccountAlsNieuw, meldingBestaandeCollega, linkNaarAccount, type BestaandAccount } from '@/lib/nieuw-account'
 
 /* Acties voor diensten, dienstboekingen, facturen en medewerkers.
    Net als in actions.ts begint elke actie met requireStaff(): een server
@@ -302,22 +303,17 @@ export async function nieuweMedewerker(formData: FormData): Promise<ActionResult
 
   const naam = String(formData.get('naam') ?? '').trim()
 
-  // Een adres dat al bij een klant hoort, maken we niet stilletjes tot collega.
-  const [bestaand] = await db.select({ organizationId: users.organizationId, role: users.role }).from(users).where(eq(users.email, email)).limit(1)
-  if (bestaand && (bestaand.organizationId || bestaand.role === 'client')) {
-    return { ok: false, error: 'Dit e-mailadres hoort bij een klant. Gebruik voor een collega het werkadres.' }
-  }
-
-  return veilig(async () => {
-    await db
-      .insert(users)
-      .values({ email, name: naam || null, role: rol, organizationId: null })
-      .onConflictDoUpdate({
-        target: users.email,
-        set: { role: rol, name: naam || null, organizationId: null, disabledAt: null },
-      })
+  // Bestaat het adres al, dan verandert er niets: een klant wordt niet
+  // stilletjes collega, en een beheerder niet stilletjes medewerker.
+  let bestaand: BestaandAccount | null = null
+  const uitslag = await veilig(async () => {
+    const r = await maakAccountAlsNieuw({ email, name: naam || null, role: rol, organizationId: null })
+    if (r.status === 'bestaat') bestaand = r.account
     revalidatePath('/beheer/medewerkers')
   })
+  if (!uitslag.ok || !bestaand) return uitslag
+  const a: BestaandAccount = bestaand
+  return { ok: false, error: meldingBestaandeCollega(a), link: linkNaarAccount(a) }
 }
 
 /** Toegang van een medewerker intrekken of teruggeven. */

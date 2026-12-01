@@ -11,6 +11,7 @@ import { describeDbError } from '@/lib/db-errors'
 import { uniekeSlug } from '@/lib/admin'
 import { normalizeEmail } from '@/lib/auth'
 import { vergeet } from '@/lib/cache'
+import { maakAccountAlsNieuw, meldingBestaandAccount, linkNaarAccount, type BestaandAccount } from '@/lib/nieuw-account'
 
 /* -------------------------------------------------------------------------
    Alle acties van het beheerscherm. Elke actie begint met requireStaff():
@@ -21,7 +22,10 @@ import { vergeet } from '@/lib/cache'
    kan zeggen wat er mis is.
    ------------------------------------------------------------------------- */
 
-export type ActionResult = { ok: true } | { ok: false; error: string }
+export type ActionResult =
+  | { ok: true }
+  /** link: waar je verder kunt kijken, bijvoorbeeld het account dat al bestaat. */
+  | { ok: false; error: string; link?: { href: string; tekst: string } }
 
 /** Vangt bekende fouten af en laat onbekende doorgaan naar de logs. */
 async function veilig(fn: () => Promise<void>): Promise<ActionResult> {
@@ -245,7 +249,13 @@ export async function draaiTerug(formData: FormData): Promise<ActionResult> {
   })
 }
 
-/** Klantgebruiker toevoegen die op het portaal mag inloggen. */
+/**
+ * Klantgebruiker toevoegen die op het portaal mag inloggen.
+ *
+ * Bestaat het mailadres al, dan verandert er niets: geen andere rol, geen
+ * ander bedrijf, geen andere naam. Je hoort bij wie het account hoort, met
+ * een link ernaartoe.
+ */
 export async function nieuweGebruiker(formData: FormData): Promise<ActionResult> {
   await requireStaff()
 
@@ -259,16 +269,15 @@ export async function nieuweGebruiker(formData: FormData): Promise<ActionResult>
     return { ok: false, error: 'Vul een geldig e-mailadres in.' }
   }
 
-  return veilig(async () => {
-    await db
-      .insert(users)
-      .values({ email, name: naam || null, role: 'client', organizationId })
-      .onConflictDoUpdate({
-        target: users.email,
-        set: { organizationId, name: naam || null, disabledAt: null },
-      })
+  let bestaand: BestaandAccount | null = null
+  const uitslag = await veilig(async () => {
+    const r = await maakAccountAlsNieuw({ email, name: naam || null, role: 'client', organizationId })
+    if (r.status === 'bestaat') bestaand = r.account
     revalidatePath(`/beheer/klanten/${slug}`)
   })
+  if (!uitslag.ok || !bestaand) return uitslag
+  const a: BestaandAccount = bestaand
+  return { ok: false, error: meldingBestaandAccount(a, organizationId), link: linkNaarAccount(a) }
 }
 
 /** Toegang van een klantgebruiker intrekken of teruggeven. */

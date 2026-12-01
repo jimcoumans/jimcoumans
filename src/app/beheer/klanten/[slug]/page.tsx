@@ -72,6 +72,7 @@ import { zetIntelligenceStatusActie } from '@/app/beheer/intelligence-actions'
 import { INTELLIGENCE_STATUSSEN, INTELLIGENCE_STATUS_NAAM } from '@/lib/marketing/intelligence-regels'
 
 import { PRODUCTGROEPEN } from '@/lib/services'
+import { mogelijkeDubbelen, dubbeleContacten, opgegaanIn } from '@/lib/samenvoegen'
 
 /**
  * Netlify kapt een functie standaard na tien seconden af. Deze pagina haalt
@@ -162,6 +163,11 @@ export default async function KlantPage({
     merkTelling(klant.organization.id),
     voorstellenVoorBedrijf(klant.organization.id),
   ])
+  const [dubbelen, dubbelContact, opgegaan] = await Promise.all([
+    klant.organization.samengevoegdIn ? Promise.resolve([]) : mogelijkeDubbelen(klant.organization.id),
+    klant.organization.samengevoegdIn ? Promise.resolve([]) : dubbeleContacten(klant.organization.id),
+    klant.organization.samengevoegdIn ? opgegaanIn(klant.organization.samengevoegdIn) : Promise.resolve(null),
+  ])
   const vandaag = new Date().toISOString().slice(0, 10)
   const vast = contacten.find((c) => c.isPrimary)
 
@@ -242,6 +248,34 @@ export default async function KlantPage({
             </p>
           </div>
         </div>
+
+        {opgegaan && (
+          <p role="status" className="mb-6 rounded-lg border-l-4 border-jr-orange bg-jr-orange/10 px-4 py-3 text-sm">
+            Dit bedrijf is samengevoegd met{' '}
+            <a href={`/beheer/klanten/${opgegaan.slug}`} className="text-jr-link font-medium hover:underline">{opgegaan.naam}</a>
+            . Wat kon verhuizen, staat daar; hier zie je wat er stond en wat niet mee kon.
+          </p>
+        )}
+        {(dubbelen.length > 0 || dubbelContact.length > 0) && (
+          <div className="mb-6 rounded-lg border-l-4 border-jr-blue bg-jr-blue/5 px-4 py-3 text-sm">
+            <p className="font-medium">Mogelijk dubbel</p>
+            <ul className="mt-1 space-y-0.5">
+              {dubbelen.map((d) => (
+                <li key={d.id}>
+                  <a href={`/beheer/klanten/${d.slug}`} className="text-jr-link hover:underline">{d.naam}</a>
+                  <span className="text-gray-600"> ({d.waarom})</span>{' · '}
+                  <a href={`/beheer/samenvoegen?soort=bedrijf&blijft=${klant.organization.id}&gaatOp=${d.id}`} className="text-jr-link hover:underline">Bekijk samenvoegen</a>
+                </li>
+              ))}
+              {dubbelContact.map((d) => (
+                <li key={`${d.a}-${d.b}`}>
+                  Contactpersoon {d.naam} staat er twee keer{' · '}
+                  <a href={`/beheer/samenvoegen?soort=contact&bedrijf=${klant.organization.id}&blijft=${d.a}&gaatOp=${d.b}`} className="text-jr-link hover:underline">Bekijk samenvoegen</a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         <nav aria-label="Onderdelen van de klant" className="mb-8 flex gap-1 overflow-x-auto rounded-full bg-gray-150 p-1 sm:inline-flex">
           {TABS.map((t) => (

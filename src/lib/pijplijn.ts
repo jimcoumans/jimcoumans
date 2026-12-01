@@ -342,6 +342,7 @@ export async function listBedrijfsnamen(): Promise<Bedrijfsnaam[]> {
   const rijen = await db
     .select({ id: organizations.id, naam: organizations.name, status: organizations.status })
     .from(organizations)
+    .where(isNull(organizations.samengevoegdIn))
     .orderBy(asc(sql`lower(${organizations.name})`))
 
   return rijen
@@ -376,7 +377,7 @@ export async function maakBedrijfAlsLead(naam: string): Promise<{ id: string; na
   const [bestaat] = await db
     .select({ id: organizations.id, naam: organizations.name })
     .from(organizations)
-    .where(sql`lower(${organizations.name}) = lower(${schoon})`)
+    .where(and(sql`lower(${organizations.name}) = lower(${schoon})`, isNull(organizations.samengevoegdIn)))
     .limit(1)
 
   if (bestaat) {

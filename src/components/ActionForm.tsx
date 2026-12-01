@@ -152,6 +152,14 @@ export function ActionForm({
           className="col-span-full rounded-lg bg-[#FDECEA] px-4 py-3 text-sm text-[#C02A22]"
         >
           {state.error}
+          {state.link && (
+            <>
+              {' '}
+              <a href={state.link.href} className="font-medium underline">
+                {state.link.tekst}
+              </a>
+            </>
+          )}
         </p>
       )}
 

@@ -112,7 +112,8 @@ export async function listContacts(organizationId: string): Promise<Contact[]> {
   return db
     .select()
     .from(contacts)
-    .where(eq(contacts.organizationId, organizationId))
+    // Wie in een andere contactpersoon is opgegaan, staat niet meer in de lijst.
+    .where(and(eq(contacts.organizationId, organizationId), isNull(contacts.samengevoegdIn)))
     // De vaste contactpersoon bovenaan; die zoek je het vaakst.
     .orderBy(desc(contacts.isPrimary), asc(sql`lower(${contacts.name})`))
 }

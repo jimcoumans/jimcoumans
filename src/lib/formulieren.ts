@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import { and, desc, eq } from 'drizzle-orm'
+import { and, desc, eq, sql } from 'drizzle-orm'
 import { db } from '@/db'
 import { clientForms, clientJourneyItems, contacts, deals, organizations } from '@/db/schema'
 import type { ClientForm } from '@/db/schema'
@@ -315,11 +315,15 @@ export async function slaOp(id: string, ruw: Record<string, unknown>, userId: st
 }
 
 /** De website uit de vragenlijst op de klantkaart, als daar nog niets staat. */
-async function websiteOpKlantkaart(organizationId: string, a: Antwoorden) {
+export async function websiteOpKlantkaart(organizationId: string, a: Antwoorden) {
   const site = typeof a.website === 'string' ? a.website.trim() : ''
   if (!site || site === NOG_GEEN_WEBSITE) return
-  const [org] = await db.select({ website: organizations.website }).from(organizations).where(eq(organizations.id, organizationId)).limit(1)
-  if (org && !org.website) await db.update(organizations).set({ website: site, updatedAt: new Date() }).where(eq(organizations.id, organizationId))
+  // In één statement met de voorwaarde erin: ook als het team net tegelijk
+  // een website invult, wint wat er al stond.
+  await db
+    .update(organizations)
+    .set({ website: site, updatedAt: new Date() })
+    .where(and(eq(organizations.id, organizationId), sql`coalesce(trim(${organizations.website}), '') = ''`))
 }
 
 async function rondVragenlijstAf(f: ClientForm, antwoorden: Antwoorden, userId: string | null, doorKlant: boolean): Promise<Beoordeling> {
