@@ -24,33 +24,38 @@ type Gebruiker = { id: string; role: string }
 /* ------------------------------- Ophalen ------------------------------- */
 
 /**
- * Vraagt de website welke pagina's er zijn: GET ${WEBSITE_URL}/api/paginas,
- * met dezelfde sleutel als de openbare API (PUBLIEK_API_TOKEN).
+ * Vraagt de website iets via zijn API (GET ${WEBSITE_URL}<pad>), met dezelfde
+ * sleutel als de openbare API (PUBLIEK_API_TOKEN). Geeft de JSON terug, of
+ * een NalezenFout met een melding die iemand begrijpt.
  */
-export async function haalPaginasVanSite(): Promise<{ paginas: SitePagina[]; overgeslagen: string[] }> {
+export async function vraagWebsite(pad: string, timeout = 15000): Promise<unknown> {
   const basis = process.env.WEBSITE_URL?.trim().replace(/\/+$/, '')
   const sleutel = process.env.PUBLIEK_API_TOKEN
   if (!basis) throw new NalezenFout('WEBSITE_URL is niet ingesteld. Zet hem in Netlify, bijvoorbeeld https://jamesrobinson.nl.')
-  if (!sleutel) throw new NalezenFout('PUBLIEK_API_TOKEN is niet ingesteld. Zonder die sleutel geeft de website de lijst niet.')
+  if (!sleutel) throw new NalezenFout('PUBLIEK_API_TOKEN is niet ingesteld. Zonder die sleutel geeft de website niets.')
   let res: Response
   try {
-    res = await fetch(`${basis}/api/paginas`, {
+    res = await fetch(`${basis}${pad}`, {
       headers: { authorization: `Bearer ${sleutel}`, accept: 'application/json' },
       cache: 'no-store',
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(timeout),
     })
   } catch {
     throw new NalezenFout('De website gaf geen antwoord. Er is niets gewijzigd; probeer het zo opnieuw.')
   }
   if (res.status === 401) throw new NalezenFout('De website weigerde de sleutel. Staat PUBLIEK_API_TOKEN bij het portaal en de website gelijk?')
+  if (res.status === 404) throw new NalezenFout(`De website kent ${pad.split('?')[0]} niet (HTTP 404). Er is niets gewijzigd.`)
   if (!res.ok) throw new NalezenFout(`De website gaf een fout (HTTP ${res.status}). Er is niets gewijzigd.`)
-  let json: unknown
   try {
-    json = await res.json()
+    return await res.json()
   } catch {
     throw new NalezenFout('De website gaf een antwoord dat we niet begrijpen. Er is niets gewijzigd.')
   }
-  return leesPaginasAntwoord(json)
+}
+
+/** Vraagt de website welke pagina's er zijn: GET ${WEBSITE_URL}/api/paginas. */
+export async function haalPaginasVanSite(): Promise<{ paginas: SitePagina[]; overgeslagen: string[] }> {
+  return leesPaginasAntwoord(await vraagWebsite('/api/paginas'))
 }
 
 export type SyncUitslag = { totaal: number; nieuw: number; terug: number; weg: number; overgeslagen: string[] }

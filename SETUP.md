@@ -307,3 +307,30 @@ Wat er al staat, wordt overgeslagen.
 
 Netlify leest een nieuwe variabele pas bij de volgende build: zet ze eerst en
 deploy daarna opnieuw.
+
+## Kwaliteit van jamesrobinson.nl
+
+Onder **Marketing → Website → Kwaliteit** staat per pagina de kwaliteitsscore
+die de website uitrekent, met het verloop en een spellingcontrole via
+LanguageTool. Hoe het werkt staat in
+[de beheerdershandleiding](documenten/marketing-website/beheerdershandleiding.md#kwaliteit).
+
+**De migratie.** `0068_website_kwaliteit` maakt de tabellen
+`website_page_quality` (elke meting) en `website_page_spelling` (elke
+spellingcontrole) aan, met RLS aan, en wijzigt geen bestaande tabellen. Net
+als bij Nalezen: een deploy van de productiebranch draait hem vanzelf, of plak
+`drizzle/supabase-update.sql` in de SQL-editor van Supabase.
+
+**Omgevingsvariabelen in Netlify.** `WEBSITE_URL` en `PUBLIEK_API_TOKEN` van
+Nalezen zijn genoeg: het portaal haalt de scores op via
+`GET <WEBSITE_URL>/api/kwaliteit`. Voor de spellingcontrole is verder niets
+nodig; zonder instellingen gebruikt het portaal de gratis API van
+LanguageTool. Optioneel:
+
+| Naam | Waarde |
+|---|---|
+| `LANGUAGETOOL_USERNAME` en `LANGUAGETOOL_API_KEY` | een betaald account van LanguageTool (gebruikersnaam is het e-mailadres van het account; de sleutel staat bij het account onder API). Beide nodig; dan wacht het portaal korter en gaan er meer pagina's per klik. |
+| `LANGUAGETOOL_URL` | een eigen LanguageTool-server in plaats van `https://api.languagetool.org`. |
+
+De spellingcontrole stuurt de tekst naar de servers van LanguageTool (of
+je eigen server). Het gaat om openbare teksten van de website.

@@ -5,6 +5,7 @@ import { requireStaff } from '@/lib/auth'
 import { describeDbError } from '@/lib/db-errors'
 import { magMarketing } from '@/lib/marketing/registers'
 import { haalPaginasVanSite, synchroniseer, wijzigPaginas } from '@/lib/marketing/nalezen'
+import { haalEnBewaarKwaliteit } from '@/lib/marketing/kwaliteit'
 import { NalezenFout, isReviewStatus } from '@/lib/marketing/nalezen-regels'
 import { seinWebsite } from '@/lib/publiek/website'
 import type { ActionResult } from './actions'
@@ -17,6 +18,7 @@ import type { ActionResult } from './actions'
    ------------------------------------------------------------------------- */
 
 const PAD = '/beheer/marketing/website/nalezen'
+const KWALITEIT = '/beheer/marketing/website/kwaliteit'
 const tekst = (f: FormData, n: string) => String(f.get(n) ?? '').trim()
 
 async function veilig(fn: () => Promise<void>): Promise<ActionResult> {
@@ -43,6 +45,17 @@ export async function paginasOphalenActie(): Promise<ActionResult> {
     const uitslag = await synchroniseer(paginas)
     // Een pagina die verdwijnt of terugkomt, verandert wat als akkoord naar de site gaat.
     if (uitslag.weg || uitslag.terug) await seinWebsite(['nagelezen'])
+    // Meteen ook de kwaliteitsscores, zodat Kwaliteit dezelfde pagina's toont.
+    // Lukt dat niet, dan staan de pagina's er wel: dat zeggen we erbij.
+    revalidatePath(PAD)
+    revalidatePath(KWALITEIT)
+    try {
+      await haalEnBewaarKwaliteit()
+    } catch (error) {
+      const reden = error instanceof NalezenFout ? error.message : describeDbError(error)
+      if (!reden) console.error('[nalezen] kwaliteit ophalen mislukt:', error)
+      throw new NalezenFout(`De pagina’s zijn opgehaald, maar de kwaliteitsscores niet. ${reden ?? 'Kijk in de serverlogs.'}`)
+    }
   })
 }
 
