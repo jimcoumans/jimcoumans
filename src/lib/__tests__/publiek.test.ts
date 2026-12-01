@@ -40,7 +40,7 @@ test('de API is dicht zonder de juiste sleutel', () => {
 })
 
 test('een vacature gaat zonder reden en salaris naar buiten, en alleen als hij open staat', async () => {
-  const [open] = await db.insert(vacancies).values({ title: `Marketeer ${t}`, status: 'open', reason: 'Intern: vervanging van X', salaryScaleName: 'B', salaryStepMin: 1, salaryStepMax: 4, hoursPerWeekQuarters: 128, description: 'Openbare tekst' }).returning()
+  const [open] = await db.insert(vacancies).values({ title: `Marketeer ${t}`, status: 'open', reason: 'Intern: vervanging van X', salaryScaleName: 'B', salaryStepMin: 1, salaryStepMax: 4, hoursPerWeekQuarters: 3200, description: 'Openbare tekst' }).returning()
   const [concept] = await db.insert(vacancies).values({ title: `Concept ${t}`, status: 'concept' }).returning()
   vacs.push(open!.id, concept!.id)
   const p = naarPubliek(open!)
