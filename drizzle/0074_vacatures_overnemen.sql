@@ -501,23 +501,24 @@ WHERE NOT EXISTS (
   SELECT 1 FROM "vacancies" WHERE lower(trim("title")) = lower(trim($v$SEO Marketeer$v$))
 );
 --> statement-breakpoint
+-- Zonder tekst op de bron: als concept, zodat er geen lege vacaturepagina live komt.
 -- Office Manager (https://jamesrobinson.binnenkort.online/vacatures/office-manager/)
 INSERT INTO "vacancies" ("title", "kind", "status", "positions", "hours_week_quarters", "description", "opened_on")
-SELECT $v$Office Manager$v$, 'dienstverband'::"vacancy_kind", 'open'::"vacancy_status", 1, NULL, NULL, now()
+SELECT $v$Office Manager$v$, 'dienstverband'::"vacancy_kind", 'concept'::"vacancy_status", 1, NULL, NULL, NULL
 WHERE NOT EXISTS (
   SELECT 1 FROM "vacancies" WHERE lower(trim("title")) = lower(trim($v$Office Manager$v$))
 );
 --> statement-breakpoint
 -- Google Ads Specialist (https://jamesrobinson.binnenkort.online/vacatures/google-ads-specialist/)
 INSERT INTO "vacancies" ("title", "kind", "status", "positions", "hours_week_quarters", "description", "opened_on")
-SELECT $v$Google Ads Specialist$v$, 'dienstverband'::"vacancy_kind", 'open'::"vacancy_status", 1, NULL, NULL, now()
+SELECT $v$Google Ads Specialist$v$, 'dienstverband'::"vacancy_kind", 'concept'::"vacancy_status", 1, NULL, NULL, NULL
 WHERE NOT EXISTS (
   SELECT 1 FROM "vacancies" WHERE lower(trim("title")) = lower(trim($v$Google Ads Specialist$v$))
 );
 --> statement-breakpoint
 -- Stagiaire (https://jamesrobinson.binnenkort.online/vacatures/stagiaire/)
 INSERT INTO "vacancies" ("title", "kind", "status", "positions", "hours_week_quarters", "description", "opened_on")
-SELECT $v$Stagiaire$v$, 'stage'::"vacancy_kind", 'open'::"vacancy_status", 1, NULL, NULL, now()
+SELECT $v$Stagiaire$v$, 'stage'::"vacancy_kind", 'concept'::"vacancy_status", 1, NULL, NULL, NULL
 WHERE NOT EXISTS (
   SELECT 1 FROM "vacancies" WHERE lower(trim("title")) = lower(trim($v$Stagiaire$v$))
 );

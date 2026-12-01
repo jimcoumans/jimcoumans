@@ -4599,7 +4599,7 @@ END $jr_0073_aanvraag_podcast$;
 
 DO $jr_0074_vacatures_overnemen$
 BEGIN
-  IF EXISTS (SELECT 1 FROM "drizzle"."__drizzle_migrations" WHERE hash = '3d8e3826b53eba347234a1d92b87537bb7a589e23a20a669ba73967ae9f80c36') THEN
+  IF EXISTS (SELECT 1 FROM "drizzle"."__drizzle_migrations" WHERE hash = '0ff03daf2106cda02a5c5d0ac8661c42f03ccd840d60f57a24da1ae0e1d03e49') THEN
     RAISE NOTICE 'Overgeslagen: 0074_vacatures_overnemen stond er al.';
   ELSE
     -- Vacatures overnemen van de oude site (jamesrobinson.nl/vacatures) en de
@@ -5109,9 +5109,10 @@ BEGIN
     );
 
 
+    -- Zonder tekst op de bron: als concept, zodat er geen lege vacaturepagina live komt.
     -- Office Manager (https://jamesrobinson.binnenkort.online/vacatures/office-manager/)
     INSERT INTO "vacancies" ("title", "kind", "status", "positions", "hours_week_quarters", "description", "opened_on")
-    SELECT $v$Office Manager$v$, 'dienstverband'::"vacancy_kind", 'open'::"vacancy_status", 1, NULL, NULL, now()
+    SELECT $v$Office Manager$v$, 'dienstverband'::"vacancy_kind", 'concept'::"vacancy_status", 1, NULL, NULL, NULL
     WHERE NOT EXISTS (
       SELECT 1 FROM "vacancies" WHERE lower(trim("title")) = lower(trim($v$Office Manager$v$))
     );
@@ -5119,7 +5120,7 @@ BEGIN
 
     -- Google Ads Specialist (https://jamesrobinson.binnenkort.online/vacatures/google-ads-specialist/)
     INSERT INTO "vacancies" ("title", "kind", "status", "positions", "hours_week_quarters", "description", "opened_on")
-    SELECT $v$Google Ads Specialist$v$, 'dienstverband'::"vacancy_kind", 'open'::"vacancy_status", 1, NULL, NULL, now()
+    SELECT $v$Google Ads Specialist$v$, 'dienstverband'::"vacancy_kind", 'concept'::"vacancy_status", 1, NULL, NULL, NULL
     WHERE NOT EXISTS (
       SELECT 1 FROM "vacancies" WHERE lower(trim("title")) = lower(trim($v$Google Ads Specialist$v$))
     );
@@ -5127,13 +5128,13 @@ BEGIN
 
     -- Stagiaire (https://jamesrobinson.binnenkort.online/vacatures/stagiaire/)
     INSERT INTO "vacancies" ("title", "kind", "status", "positions", "hours_week_quarters", "description", "opened_on")
-    SELECT $v$Stagiaire$v$, 'stage'::"vacancy_kind", 'open'::"vacancy_status", 1, NULL, NULL, now()
+    SELECT $v$Stagiaire$v$, 'stage'::"vacancy_kind", 'concept'::"vacancy_status", 1, NULL, NULL, NULL
     WHERE NOT EXISTS (
       SELECT 1 FROM "vacancies" WHERE lower(trim("title")) = lower(trim($v$Stagiaire$v$))
     );
 
     INSERT INTO "drizzle"."__drizzle_migrations" ("hash", "created_at")
-    VALUES ('3d8e3826b53eba347234a1d92b87537bb7a589e23a20a669ba73967ae9f80c36', 1796167556636);
+    VALUES ('0ff03daf2106cda02a5c5d0ac8661c42f03ccd840d60f57a24da1ae0e1d03e49', 1796167556636);
     RAISE NOTICE 'Toegepast: 0074_vacatures_overnemen.';
   END IF;
 END $jr_0074_vacatures_overnemen$;
