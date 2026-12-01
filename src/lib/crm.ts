@@ -241,6 +241,9 @@ export type NewContact = {
   notes?: string | null
 }
 
+/** De database, of een lopende transactie. */
+type Uitvoerder = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0]
+
 /**
  * Voegt een contactpersoon toe.
  *
@@ -248,7 +251,7 @@ export type NewContact = {
  * dezelfde transactie. Zonder dat zou de unieke index de invoer weigeren en
  * zou je eerst de oude moeten omzetten, wat niemand onthoudt.
  */
-export async function createContact(input: NewContact): Promise<Contact> {
+export async function createContact(input: NewContact, uitvoerder: Uitvoerder = db): Promise<Contact> {
   const organizationId = input.organizationId ?? null
   const partnerId = input.partnerId ?? null
 
@@ -258,7 +261,8 @@ export async function createContact(input: NewContact): Promise<Contact> {
     throw new CrmError('Een contactpersoon hoort bij een klant of bij een partner, niet bij allebei.')
   }
 
-  return db.transaction(async (tx) => {
+  // In een lopende transactie wordt dit een savepoint.
+  return uitvoerder.transaction(async (tx) => {
     if (input.isPrimary) {
       await tx
         .update(contacts)

@@ -95,9 +95,22 @@ Onder **Aanvragen** komen de aanvragen van de website binnen: *Past het bij ons?
 4. **Maak een deal.** Eén klik (en een tweede om te bevestigen) maakt een bedrijf, een contactpersoon en een deal in de eerste fase van de pijplijn, met bron *Inbound* en de antwoorden in de notitie van de deal. Wat al bestaat, wordt gebruikt:
    - staat het mailadres al bij een contactpersoon van een bedrijf, dan zijn dat het bedrijf en de contactpersoon;
    - anders een bedrijf met dezelfde naam, hetzelfde websitedomein of hetzelfde algemene mailadres;
-   - anders een nieuw bedrijf (status lead) met de bedrijfsnaam en website uit de antwoorden, of het mailadres als naam als er geen bedrijfsnaam is.
+   - anders een nieuw bedrijf (status lead, bij Intelligence prospect) met de bedrijfsnaam en website uit de antwoorden. Zonder bedrijfsnaam een naam uit het domein (bakkerij-jansen.nl wordt Bakkerij Jansen), en zonder website het mailadres.
 
    De deal krijgt jou als eigenaar en als volgende stap *Contact opnemen over de aanvraag van de website* (vandaag). Een nieuwe aanvraag gaat daarbij naar *in behandeling*. Er kan maar één deal per aanvraag zijn.
+
+5. **Intelligence gaat vanzelf.** Is een Intelligence-aanvraag af, dan doet het portaal meteen, in één keer:
+   - bedrijf, contactpersoon en deal zoals bij *Maak een deal* (eigenaar: de eigenaar van James Robinson), en de aanvraag hangt aan het bedrijf;
+   - bij het bedrijf staat *Intelligence: aangevraagd*, met de datum;
+   - de concurrenten uit het antwoord `concurrenten` (een per regel, of met komma's) staan bij het bedrijf, zonder dubbele;
+   - er staat een meetset klaar onder AI-vindbaarheid, met de bedrijfsnaam en het domein als merknamen en de concurrenten;
+   - het mailadres krijgt een klantaccount bij dit bedrijf en een uitnodiging met een inloglink die drie dagen werkt. Hoort het adres bij een collega, een geblokkeerd account of een klant van een ander bedrijf, dan wordt er niets aangepast en niets verstuurd; dat staat dan in de mail aan sales.
+
+   Sales krijgt in de mail met alle antwoorden ook wat er gekoppeld is en een link naar het bedrijf. Twee keer afronden of twee keer koppelen maakt niets dubbel. Er gaat hooguit één uitnodiging per mailadres per 24 uur.
+
+   Bij een Intelligence-aanvraag staat de Intelligence-status (wijzigen kan daar en op de pagina van het bedrijf) en de knop **Stuur portaaltoegang**: die koppelt alsnog als dat nog niet gebeurd was, en verstuurt de uitnodiging opnieuw (niet binnen 24 uur na de vorige). Met `INTELLIGENCE_AUTO_UITNODIGEN=uit` in Netlify gaat de uitnodiging niet vanzelf; de rest wel, en dan verstuur je de toegang met deze knop.
+
+   De klant ziet op de startpagina *Jouw Intelligence* zolang er geen wallet is: de status, de concurrenten, per bron of hij gekoppeld is en hoe je ons toegang geeft, met een knop *Hulp nodig bij koppelen* (een mail aan sales), en de AI-vindbaarheid zodra er gemeten is. Het adres dat klanten als lezer toevoegen, staat in `INTELLIGENCE_TOEGANG_EMAIL`, het bedrijfs-ID van Meta in `INTELLIGENCE_META_BUSINESS_ID`. Staan die er niet, dan ziet de klant *[in te vullen]*.
 
 Het portaal herkent bedrijfsnaam, website, naam en telefoon onder de gangbare namen van de vragen (bijvoorbeeld `bedrijfsnaam` of `bedrijf`, `website`, `naam` of `voornaam` en `achternaam`, `telefoon`).
 
@@ -187,6 +200,7 @@ Alleen staff en admin kunnen exporteren.
 - **Exportroutes:** `src/app/api/marketing/`.
 - **Nalezen:** `src/lib/marketing/nalezen-regels.ts` (de regels, zonder database), `src/lib/marketing/nalezen.ts`, `src/app/beheer/nalezen-actions.ts`, `src/app/beheer/marketing/website/nalezen/` en `src/app/api/publiek/website-akkoord/`.
 - **Kwaliteit:** `src/lib/marketing/kwaliteit-regels.ts` (de regels, zonder netwerk en database), `src/lib/marketing/languagetool.ts`, `src/lib/marketing/kwaliteit.ts`, `src/app/beheer/kwaliteit-actions.ts` en `src/app/beheer/marketing/website/kwaliteit/`.
+- **Intelligence:** `src/lib/marketing/intelligence-regels.ts` (concurrenten, naam uit domein, wie toegang krijgt, teksten, zonder database), `src/lib/marketing/intelligence.ts`, `src/lib/marketing/aanvraag-deal.ts` (bedrijf, contactpersoon en deal in een transactie), `src/app/beheer/intelligence-actions.ts`, `src/app/intelligence-actions.ts` en `src/components/IntelligenceStart.tsx`. Tests: `intelligence.test.ts` en `intelligence-db.test.ts`.
 - **Aanvragen en Uit de praktijk:** `src/lib/marketing/aanvragen-regels.ts` (validatie, samenvoegen, sleutel, hergebruik, mails, zonder database), `src/lib/marketing/aanvragen.ts`, `src/lib/publiek/ingang.ts` (het geheim van de website), `src/app/api/aanvraag/`, `src/app/beheer/aanvraag-actions.ts`, `src/app/beheer/marketing/website/aanvragen/` en `src/app/api/publiek/website-praktijk/`.
 - **Melding:** `src/lib/marketing/melding-regels.ts` (de regels, zonder database), `src/lib/marketing/melding.ts`, `src/app/beheer/melding-actions.ts`, `src/app/beheer/marketing/website/melding/`, `src/components/marketing/MeldingVelden.tsx` en `MeldingBalk.tsx`, en `src/app/api/publiek/website-melding/`.
 - **Tests:** `src/lib/__tests__/marketing-website.test.ts`, voor Nalezen `nalezen.test.ts` (zonder database) en `nalezen-db.test.ts`, voor Kwaliteit `kwaliteit.test.ts` (zonder netwerk en database) en `kwaliteit-db.test.ts`, voor Aanvragen en Uit de praktijk `aanvragen.test.ts` (zonder netwerk en database) en `aanvragen-db.test.ts`, en voor Melding `melding.test.ts` (zonder database) en `melding-db.test.ts`.

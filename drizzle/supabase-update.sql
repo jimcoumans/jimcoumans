@@ -4492,3 +4492,54 @@ BEGIN
   END IF;
 END $jr_0070_website_melding$;
 
+-- ---------------------------------------------------------------------------
+-- 0071_intelligence_aanmelding
+-- ---------------------------------------------------------------------------
+
+DO $jr_0071_intelligence_aanmelding$
+BEGIN
+  IF EXISTS (SELECT 1 FROM "drizzle"."__drizzle_migrations" WHERE hash = '1503d0dbc5953c51f6307add8316408417bb69895e686b27fe2b9b0622067b61') THEN
+    RAISE NOTICE 'Overgeslagen: 0071_intelligence_aanmelding stond er al.';
+  ELSE
+    CREATE TYPE "public"."intelligence_status" AS ENUM('aangevraagd', 'actief', 'gestopt');
+
+    CREATE TABLE "portaal_uitnodigingen" (
+    	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+    	"email" text NOT NULL,
+    	"organization_id" uuid NOT NULL,
+    	"aanvraag_id" uuid,
+    	"door_user_id" uuid,
+    	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+    );
+
+
+    ALTER TABLE "organizations" ADD COLUMN "intelligence_status" "intelligence_status";
+
+    ALTER TABLE "organizations" ADD COLUMN "intelligence_sinds" timestamp with time zone;
+
+    ALTER TABLE "website_aanvragen" ADD COLUMN "organization_id" uuid;
+
+    ALTER TABLE "portaal_uitnodigingen" ADD CONSTRAINT "portaal_uitnodigingen_organization_id_organizations_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organizations"("id") ON DELETE cascade ON UPDATE no action;
+
+    ALTER TABLE "portaal_uitnodigingen" ADD CONSTRAINT "portaal_uitnodigingen_aanvraag_id_website_aanvragen_id_fk" FOREIGN KEY ("aanvraag_id") REFERENCES "public"."website_aanvragen"("id") ON DELETE set null ON UPDATE no action;
+
+    ALTER TABLE "portaal_uitnodigingen" ADD CONSTRAINT "portaal_uitnodigingen_door_user_id_users_id_fk" FOREIGN KEY ("door_user_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;
+
+    CREATE INDEX "portaal_uitnodigingen_email_idx" ON "portaal_uitnodigingen" USING btree ("email","created_at");
+
+    CREATE INDEX "portaal_uitnodigingen_org_idx" ON "portaal_uitnodigingen" USING btree ("organization_id");
+
+    ALTER TABLE "website_aanvragen" ADD CONSTRAINT "website_aanvragen_organization_id_organizations_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organizations"("id") ON DELETE set null ON UPDATE no action;
+
+    CREATE INDEX "website_aanvragen_org_idx" ON "website_aanvragen" USING btree ("organization_id");
+
+    ALTER TABLE "organizations" ADD CONSTRAINT "organization_intelligence_compleet" CHECK (("organizations"."intelligence_status" IS NULL) = ("organizations"."intelligence_sinds" IS NULL));
+
+    ALTER TABLE "portaal_uitnodigingen" ENABLE ROW LEVEL SECURITY;
+
+    INSERT INTO "drizzle"."__drizzle_migrations" ("hash", "created_at")
+    VALUES ('1503d0dbc5953c51f6307add8316408417bb69895e686b27fe2b9b0622067b61', 1796163431682);
+    RAISE NOTICE 'Toegepast: 0071_intelligence_aanmelding.';
+  END IF;
+END $jr_0071_intelligence_aanmelding$;
+

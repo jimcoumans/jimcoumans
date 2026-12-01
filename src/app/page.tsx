@@ -7,6 +7,8 @@ import { leesPortaalRetainerWallet } from '@/lib/retainer-wallet/laden'
 import { BalanceCard } from '@/components/BalanceCard'
 import { TransactionList } from '@/components/TransactionList'
 import { formatCents } from '@/lib/money'
+import { leesIntelligence } from '@/lib/marketing/intelligence'
+import { IntelligenceStart } from '@/components/IntelligenceStart'
 
 /**
  * Netlify kapt een functie standaard na tien seconden af. Deze pagina haalt
@@ -34,7 +36,16 @@ export default async function HomePage() {
     )
   }
 
-  const wallets = await getOrganizationWallets(organizationId)
+  const [wallets, intelligence] = await Promise.all([getOrganizationWallets(organizationId), leesIntelligence(organizationId)])
+
+  // Intelligence zonder wallet: de startpagina van Intelligence in plaats van "Nog geen wallet".
+  if (wallets.length === 0 && intelligence) {
+    return (
+      <AppShell user={user} actief="wallet" startLabel="Intelligence" meekijken={meekijken}>
+        <IntelligenceStart organisatieNaam={organisatieNaam} data={intelligence} />
+      </AppShell>
+    )
+  }
 
   return (
     <AppShell user={user} actief="wallet" meekijken={meekijken}>

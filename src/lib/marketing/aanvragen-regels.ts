@@ -298,7 +298,7 @@ export function mailGestart(a: MailAanvraag, beheerUrl: string | null): { onderw
 }
 
 /** De mail met alle antwoorden, als de aanvraag af is. */
-export function mailAfgerond(a: MailAanvraag, beheerUrl: string | null): { onderwerp: string; tekst: string } {
+export function mailAfgerond(a: MailAanvraag, beheerUrl: string | null, extra: string[] = []): { onderwerp: string; tekst: string } {
   const gegevens = crmGegevens(a.antwoorden, a.email)
   const naam = gegevens.bedrijf ?? gegevens.naam ?? a.email
   const vragen = Object.entries(a.antwoorden)
@@ -310,6 +310,7 @@ export function mailAfgerond(a: MailAanvraag, beheerUrl: string | null): { onder
       ...(vragen.length ? vragen.map(([k, v]) => `${k}: ${antwoordTekst(v)}`) : ['(geen antwoorden)']),
       '',
       ...bronRegels(a),
+      ...(extra.length ? ['', ...extra] : []),
       ...(beheerUrl ? ['', `In het portaal: ${beheerUrl}`] : []),
     ].join('\n'),
   }

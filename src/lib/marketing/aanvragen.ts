@@ -1,21 +1,16 @@
-import { and, count, desc, eq, gte, isNull, sql } from 'drizzle-orm'
+import { and, count, desc, eq, gte, sql } from 'drizzle-orm'
 import { db } from '@/db'
-import { contacts, deals, organizations, websiteAanvragen } from '@/db/schema'
+import { deals, organizations, portaalUitnodigingen, websiteAanvragen } from '@/db/schema'
 import type { WebsiteAanvraag } from '@/db/schema'
 import { verstuurMelding } from '@/lib/mail'
-import { createContact } from '@/lib/crm'
-import { maakDeal } from '@/lib/pijplijn'
-import { uniekeSlug } from '@/lib/admin'
-import { splitsNaam, volledigeNaam } from '@/lib/namen'
+import { dealVanAanvraag } from './aanvraag-deal'
+import { koppelIntelligence, appUrl } from './intelligence'
+import { teamRegels } from './intelligence-regels'
 import {
   AanvraagFout,
   HERGEBRUIK_MS,
   MAX_PER_UUR,
-  SOORT_NAAM,
   TeDrukFout,
-  crmGegevens,
-  dealNotitie,
-  domeinVan,
   hashSleutel,
   magHergebruiken,
   mailAfgerond,
@@ -46,7 +41,7 @@ export function meldAdres(): string {
 }
 
 function beheerUrl(): string | null {
-  const basis = process.env.APP_URL?.trim().replace(/\/+$/, '')
+  const basis = appUrl()
   return basis ? `${basis}/beheer/marketing/website/aanvragen` : null
 }
 
@@ -151,13 +146,36 @@ export async function vulAanvraagAan(a: AanvraagAanvulling, nu = new Date()): Pr
     return { na: na!, netAfgerond: samen.netAfgerond }
   })
 
-  if (uitslag.netAfgerond) await meld(mailAfgerond(uitslag.na, beheerUrl()), uitslag.na.email)
+  if (uitslag.netAfgerond) {
+    // Intelligence: meteen het bedrijf, de concurrenten, de meetset en de
+    // toegang tot het portaal. Mislukt dat, dan staat de aanvraag er toch en
+    // hoort het team het in de mail; de knop bij de aanvraag probeert opnieuw.
+    let extra: string[] = []
+    if (uitslag.na.soort === 'intelligence') {
+      try {
+        const k = await koppelIntelligence(uitslag.na.id, { door: null, uitnodigen: 'auto' }, nu)
+        extra = teamRegels(k.koppeling, k.uitnodiging, appUrl())
+      } catch (fout) {
+        const reden = fout instanceof Error ? fout.message : 'onbekend'
+        console.error('[aanvraag] Intelligence koppelen mislukt:', reden)
+        extra = teamRegels(null, null, appUrl(), reden)
+      }
+    }
+    await meld(mailAfgerond(uitslag.na, beheerUrl(), extra), uitslag.na.email)
+  }
   return { afgerond: uitslag.na.afgerond }
 }
 
 /* ------------------------------ Het scherm ------------------------------ */
 
-export type AanvraagRij = WebsiteAanvraag & { dealTitel: string | null; klantSlug: string | null }
+export type AanvraagRij = WebsiteAanvraag & {
+  dealTitel: string | null
+  klantSlug: string | null
+  klantNaam: string | null
+  klantId: string | null
+  intelligenceStatus: 'aangevraagd' | 'actief' | 'gestopt' | null
+  laatsteUitnodiging: Date | null
+}
 
 export async function lijstAanvragen(filter: { soort?: string; status?: string } = {}): Promise<AanvraagRij[]> {
   const voorwaarden = []
@@ -166,14 +184,30 @@ export async function lijstAanvragen(filter: { soort?: string; status?: string }
     voorwaarden.push(eq(websiteAanvragen.status, filter.status))
   }
   const rijen = await db
-    .select({ a: websiteAanvragen, dealTitel: deals.title, klantSlug: organizations.slug })
+    .select({
+      a: websiteAanvragen,
+      dealTitel: deals.title,
+      klantSlug: organizations.slug,
+      klantNaam: organizations.name,
+      klantId: organizations.id,
+      intelligenceStatus: organizations.intelligenceStatus,
+      laatsteUitnodiging: sql<string | null>`(SELECT max(${portaalUitnodigingen.createdAt}) FROM ${portaalUitnodigingen} WHERE ${portaalUitnodigingen.email} = ${websiteAanvragen.email})`,
+    })
     .from(websiteAanvragen)
     .leftJoin(deals, eq(deals.id, websiteAanvragen.dealId))
-    .leftJoin(organizations, eq(organizations.id, deals.organizationId))
+    .leftJoin(organizations, sql`${organizations.id} = coalesce(${websiteAanvragen.organizationId}, ${deals.organizationId})`)
     .where(voorwaarden.length ? and(...voorwaarden) : undefined)
     .orderBy(desc(websiteAanvragen.createdAt))
     .limit(1000)
-  return rijen.map((r) => ({ ...r.a, dealTitel: r.dealTitel, klantSlug: r.klantSlug }))
+  return rijen.map((r) => ({
+    ...r.a,
+    dealTitel: r.dealTitel,
+    klantSlug: r.klantSlug,
+    klantNaam: r.klantNaam,
+    klantId: r.klantId,
+    intelligenceStatus: r.intelligenceStatus,
+    laatsteUitnodiging: r.laatsteUitnodiging ? new Date(r.laatsteUitnodiging) : null,
+  }))
 }
 
 /** Status en notitie van één aanvraag. */
@@ -192,122 +226,17 @@ export async function wijzigAanvraag(id: string, wijziging: { status: AanvraagSt
 export type DealUitslag = { dealId: string; bedrijf: string; nieuwBedrijf: boolean; nieuwContact: boolean }
 
 /**
- * Maakt van een aanvraag een deal in de eerste fase van de pijplijn, met als
- * bron inbound (via de website).
- *
- * Wat er al is, wordt gebruikt in plaats van opnieuw aangemaakt:
- * 1. Staat het mailadres al bij een contactpersoon van een bedrijf, dan is
- *    dat het bedrijf en de contactpersoon.
- * 2. Anders een bedrijf met dezelfde naam, hetzelfde websitedomein of
- *    hetzelfde algemene mailadres.
- * 3. Anders een nieuw bedrijf als lead: de bedrijfsnaam uit de antwoorden, of
- *    het mailadres als er geen naam is.
+ * De knop Maak een deal: bedrijf, contactpersoon en deal in de eerste fase,
+ * gekoppeld aan wat er al is (zie dealVanAanvraag). In een transactie met de
+ * aanvraag op slot, zodat twee keer tegelijk klikken geen twee deals geeft.
  */
 export async function maakDealVanAanvraag(id: string, door: Gebruiker, nu = new Date()): Promise<DealUitslag> {
   if (!magMarketing(door.role, 'bewerken')) throw new AanvraagFout('Alleen het team kan een deal maken.')
-  const [a] = await db.select().from(websiteAanvragen).where(eq(websiteAanvragen.id, id)).limit(1)
-  if (!a) throw new AanvraagFout('Deze aanvraag bestaat niet meer. Herlaad de lijst.')
-  if (a.dealId) throw new AanvraagFout('Van deze aanvraag is al een deal gemaakt.')
-
-  const g = crmGegevens(a.antwoorden, a.email)
-
-  /* --- Bestaat het mailadres al? --- */
-  const [bekend] = await db
-    .select({ id: contacts.id, organizationId: contacts.organizationId, phone: contacts.phone, mobile: contacts.mobile })
-    .from(contacts)
-    .where(and(sql`lower(${contacts.email}) = ${a.email}`, sql`${contacts.organizationId} IS NOT NULL`))
-    .limit(1)
-
-  /* --- Het bedrijf --- */
-  let org: { id: string; name: string } | undefined
-  if (bekend?.organizationId) {
-    ;[org] = await db.select({ id: organizations.id, name: organizations.name }).from(organizations).where(eq(organizations.id, bekend.organizationId)).limit(1)
-  }
-  if (!org && g.bedrijf) {
-    ;[org] = await db
-      .select({ id: organizations.id, name: organizations.name })
-      .from(organizations)
-      .where(sql`lower(${organizations.name}) = lower(${g.bedrijf})`)
-      .limit(1)
-  }
-  const domein = domeinVan(g.website)
-  if (!org && domein) {
-    ;[org] = await db
-      .select({ id: organizations.id, name: organizations.name })
-      .from(organizations)
-      .where(sql`regexp_replace(regexp_replace(lower(${organizations.website}), '^https?://', ''), '^www\\.', '') ~ ${`^${domein.replace(/[.]/g, '\\.')}(/|$)`}`)
-      .limit(1)
-  }
-  if (!org) {
-    ;[org] = await db
-      .select({ id: organizations.id, name: organizations.name })
-      .from(organizations)
-      .where(sql`lower(${organizations.email}) = ${a.email}`)
-      .limit(1)
-  }
-  let nieuwBedrijf = false
-  if (!org) {
-    const naam = g.bedrijf ?? a.email
-    ;[org] = await db
-      .insert(organizations)
-      .values({ slug: await uniekeSlug(naam), name: naam, status: 'lead', website: g.website, leadSource: 'inbound' })
-      .returning({ id: organizations.id, name: organizations.name })
-    if (!org) throw new AanvraagFout('Het bedrijf kon niet worden opgeslagen.')
-    nieuwBedrijf = true
-  }
-
-  /* --- De contactpersoon --- */
-  let contactId: string | null = bekend && bekend.organizationId === org.id ? bekend.id : null
-  if (!contactId) {
-    const [inBedrijf] = await db
-      .select({ id: contacts.id })
-      .from(contacts)
-      .where(and(eq(contacts.organizationId, org.id), sql`lower(${contacts.email}) = ${a.email}`))
-      .limit(1)
-    contactId = inBedrijf?.id ?? null
-  }
-  let nieuwContact = false
-  if (!contactId) {
-    const [heeftVast] = await db
-      .select({ id: contacts.id })
-      .from(contacts)
-      .where(and(eq(contacts.organizationId, org.id), eq(contacts.isPrimary, true)))
-      .limit(1)
-    const delen = splitsNaam(g.naam ?? '')
-    const c = await createContact({
-      organizationId: org.id,
-      name: volledigeNaam(delen) || g.naam || a.email,
-      ...delen,
-      email: a.email,
-      phone: g.telefoon,
-      isPrimary: !heeftVast,
-    })
-    contactId = c.id
-    nieuwContact = true
-  }
-
-  /* --- De deal --- */
-  const deal = await maakDeal({
-    organizationId: org.id,
-    contactId,
-    title: `${SOORT_NAAM[a.soort]}: ${org.name}`,
-    source: 'inbound',
-    ownerUserId: door.id,
-    nextAction: 'Contact opnemen over de aanvraag van de website',
-    nextActionOn: nu,
-    notes: dealNotitie(a),
+  return db.transaction(async (tx) => {
+    const [a] = await tx.select().from(websiteAanvragen).where(eq(websiteAanvragen.id, id)).for('update').limit(1)
+    if (!a) throw new AanvraagFout('Deze aanvraag bestaat niet meer. Herlaad de lijst.')
+    if (a.dealId) throw new AanvraagFout('Van deze aanvraag is al een deal gemaakt.')
+    const d = await dealVanAanvraag(tx, a, door.id, nu)
+    return { dealId: d.dealId!, bedrijf: d.organisatie.name, nieuwBedrijf: d.nieuwBedrijf, nieuwContact: d.nieuwContact }
   })
-
-  // Alleen invullen als er nog geen deal stond: twee keer tegelijk klikken mag geen twee koppelingen geven.
-  const [gekoppeld] = await db
-    .update(websiteAanvragen)
-    .set({ dealId: deal.id, status: a.status === 'nieuw' ? 'in_behandeling' : a.status, updatedAt: nu })
-    .where(and(eq(websiteAanvragen.id, a.id), isNull(websiteAanvragen.dealId)))
-    .returning({ id: websiteAanvragen.id })
-  if (!gekoppeld) {
-    await db.delete(deals).where(eq(deals.id, deal.id))
-    throw new AanvraagFout('Van deze aanvraag is net al een deal gemaakt. Herlaad de lijst.')
-  }
-
-  return { dealId: deal.id, bedrijf: org.name, nieuwBedrijf, nieuwContact }
 }

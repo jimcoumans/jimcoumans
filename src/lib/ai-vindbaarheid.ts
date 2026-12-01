@@ -1,6 +1,6 @@
-import { and, asc, desc, eq, gte, inArray, isNull, lte } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, inArray, isNull, lte, sql } from 'drizzle-orm'
 import { db } from '@/db'
-import { aiMeetsets, aiMetingen, aiVragen, organizations, type AiMeetset, type AiMeting, type AiVraag } from '@/db/schema'
+import { aiMeetsets, aiMetingen, aiVragen, competitors, organizations, type AiMeetset, type AiMeting, type AiVraag } from '@/db/schema'
 
 /* -------------------------------------------------------------------------
    AI-vindbaarheid: wordt een bedrijf genoemd als iemand een AI-assistent om
@@ -194,6 +194,62 @@ export async function setVoorJamesRobinson(): Promise<AiMeetset> {
   })
 }
 
+/** De database, of een lopende transactie. */
+type Uitvoerder = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0]
+
+/**
+ * De meetset van een bedrijf: de eerste die er is, anders een nieuwe zonder
+ * vragen (die zet het team erin). Merknamen en concurrenten komen erbij als
+ * ze er nog niet stonden; wat er al stond blijft. `gewijzigd` zegt of de
+ * herkenning van bestaande metingen opnieuw moet (herkenOpnieuw, na de
+ * transactie).
+ */
+export async function zorgVoorMeetset(
+  uitvoerder: Uitvoerder,
+  organizationId: string,
+  invoer: { naam: string; merknamen: string[]; concurrenten: string[] },
+): Promise<{ id: string; nieuw: boolean; gewijzigd: boolean }> {
+  const [bestaand] = await uitvoerder
+    .select()
+    .from(aiMeetsets)
+    .where(eq(aiMeetsets.organizationId, organizationId))
+    .orderBy(asc(aiMeetsets.createdAt))
+    .limit(1)
+  if (!bestaand) {
+    const [set] = await uitvoerder
+      .insert(aiMeetsets)
+      .values({ organizationId, naam: invoer.naam.trim() || 'Meetset', merknamen: schoon(invoer.merknamen), concurrenten: schoon(invoer.concurrenten) })
+      .returning({ id: aiMeetsets.id })
+    return { id: set!.id, nieuw: true, gewijzigd: false }
+  }
+  const erbij = (oud: string[], nieuw: string[]) => schoon([...oud, ...nieuw.filter((n) => !oud.some((o) => o.toLowerCase() === n.trim().toLowerCase()))])
+  const merknamen = erbij(bestaand.merknamen, invoer.merknamen)
+  const concurrenten = erbij(bestaand.concurrenten, invoer.concurrenten)
+  const gewijzigd = merknamen.length !== bestaand.merknamen.length || concurrenten.length !== bestaand.concurrenten.length
+  if (gewijzigd) await uitvoerder.update(aiMeetsets).set({ merknamen, concurrenten, updatedAt: new Date() }).where(eq(aiMeetsets.id, bestaand.id))
+  return { id: bestaand.id, nieuw: false, gewijzigd }
+}
+
+/** De meetset voor een klant openen, of aanmaken met de naam, het domein en de concurrenten van het bedrijf. */
+export async function setVoorOrganisatie(organizationId: string): Promise<{ id: string }> {
+  const [org] = await db.select({ name: organizations.name, website: organizations.website }).from(organizations).where(eq(organizations.id, organizationId)).limit(1)
+  if (!org) throw new Error('Onbekend bedrijf')
+  const concurrenten = await db.select({ name: competitors.name }).from(competitors).where(eq(competitors.organizationId, organizationId)).orderBy(asc(competitors.createdAt))
+  const domein = org.website?.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split(/[/?#]/)[0] || null
+  const uit = await zorgVoorMeetset(db, organizationId, { naam: org.name, merknamen: [org.name, ...(domein ? [domein] : [])], concurrenten: concurrenten.map((c) => c.name) })
+  if (uit.gewijzigd) await herkenOpnieuw(uit.id)
+  return { id: uit.id }
+}
+
+/** De bedrijven om een meetset voor te kiezen: niet gearchiveerd, Intelligence-klanten eerst. */
+export async function bedrijvenVoorMeetset() {
+  return db
+    .select({ id: organizations.id, naam: organizations.name, intelligence: organizations.intelligenceStatus })
+    .from(organizations)
+    .where(isNull(organizations.archivedAt))
+    .orderBy(sql`${organizations.intelligenceStatus} IS NULL`, asc(organizations.name))
+}
+
 export async function haalSet(id: string): Promise<{ set: AiMeetset; vragen: AiVraag[]; organisatie: string | null } | null> {
   const [rij] = await db
     .select({ set: aiMeetsets, organisatie: organizations.name })
@@ -211,7 +267,7 @@ export async function bewaarSetInstellingen(id: string, invoer: { naam: string; 
     .update(aiMeetsets)
     .set({ naam: invoer.naam.trim(), merknamen: schoon(invoer.merknamen), concurrenten: schoon(invoer.concurrenten), updatedAt: new Date() })
     .where(eq(aiMeetsets.id, id))
-  await herken(id)
+  await herkenOpnieuw(id)
 }
 
 /** Een nieuwe vraag komt achteraan. */
@@ -276,7 +332,7 @@ export async function verwijderMeting(id: string) {
 }
 
 /** Merknamen of concurrenten aangepast: de metingen die niet met de hand verbeterd zijn, opnieuw herkennen. */
-async function herken(setId: string) {
+export async function herkenOpnieuw(setId: string) {
   const [set] = await db.select().from(aiMeetsets).where(eq(aiMeetsets.id, setId)).limit(1)
   if (!set) return
   const rijen = await db

@@ -13,6 +13,7 @@ import {
   isPlatform,
   periodeVan,
   setVoorJamesRobinson,
+  setVoorOrganisatie,
   verwijderMeting,
   voegVraagToe,
 } from '@/lib/ai-vindbaarheid'
@@ -46,6 +47,19 @@ export async function startJamesRobinson(): Promise<ActionResult> {
   let id = ''
   const r = await veilig(async () => {
     id = (await setVoorJamesRobinson()).id
+  })
+  if (!r.ok) return r
+  redirect(pad(id))
+}
+
+/** De meetset van een klant openen, of aanmaken met de naam, het domein en de concurrenten van het bedrijf. */
+export async function startVoorKlant(f: FormData): Promise<ActionResult> {
+  await requireStaff()
+  const organizationId = tekst(f, 'organizationId')
+  if (!/^[0-9a-f-]{36}$/i.test(organizationId)) return { ok: false, error: 'Kies een bedrijf.' }
+  let id = ''
+  const r = await veilig(async () => {
+    id = (await setVoorOrganisatie(organizationId)).id
   })
   if (!r.ok) return r
   redirect(pad(id))
