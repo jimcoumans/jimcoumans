@@ -6,6 +6,7 @@ import { marketingGebruiker } from '@/lib/marketing/toegang'
 import { alleContent, voortgang, VEROUDERD_DAGEN } from '@/lib/marketing/content'
 import { lijstBranches } from '@/lib/marketing/registers'
 import { SOORT_NAAM, WORKFLOW_NAAM } from '@/lib/marketing/velden'
+import { TAAL_NAAM, TALEN } from '@/lib/marketing/contentmodel'
 import { formatDate } from '@/lib/dates'
 
 /**
@@ -28,6 +29,11 @@ export default async function WebsiteOverzicht() {
     if (r.item.needsReview) e.herbeoordeling++
     perEigenaar.set(k, e)
   }
+  const perTaal = TALEN.map((t) => {
+    const lijst = rijen.filter((r) => r.taal === t)
+    return { taal: t, totaal: lijst.length, goedgekeurd: lijst.filter((r) => r.item.approvedRevisionId).length, open: lijst.filter((r) => r.item.workflowStatus === 'draft' || r.item.workflowStatus === 'in_review').length, verouderd: lijst.filter((r) => r.verouderd).length }
+  })
+  const mijnStapel = rijen.filter((r) => r.item.ownerId === user.id && (r.item.workflowStatus === 'draft' || r.item.workflowStatus === 'in_review' || r.verouderd))
   const pct = (a: number, b: number) => (b ? `${a} van ${b}` : 'nog niets gepland')
   const cijfers: Cijfer[] = [
     { label: 'Algemene pagina’s goedgekeurd', waarde: pct(v.algemeen.klaar, v.algemeen.noemer), hint: `${v.algemeen.concept} concept · ${v.algemeen.in_review} in review · ${v.algemeen.gepubliceerd} gepubliceerd · ${v.algemeen.gepland} nog niet gestart` },
@@ -46,6 +52,39 @@ export default async function WebsiteOverzicht() {
         </p>
       )}
       <div className="grid gap-6 lg:grid-cols-2">
+        <section className="rounded-xl bg-white p-6 shadow-sm">
+          <h2 className="mb-1 text-base">Mijn stapel</h2>
+          <p className="mb-3 text-xs text-gray-500">Waar jij eigenaar van bent en wat nog jouw akkoord of werk vraagt: concepten, wat in review staat en verouderde vertalingen.</p>
+          {mijnStapel.length === 0 ? <p className="text-sm text-gray-600">Niets op je stapel.</p> : (
+            <>
+              <ul className="space-y-1 text-sm">
+                {mijnStapel.slice(0, 8).map((r) => (
+                  <li key={r.item.id} className="flex justify-between gap-4">
+                    <Link href={`/beheer/marketing/website/content/${r.item.id}`} className="text-jr-link">{r.item.title}</Link>
+                    <span className="shrink-0 text-xs text-gray-500">{SOORT_NAAM[r.soort]} · {r.taal}{r.verouderd ? ' · verouderd' : ` · ${WORKFLOW_NAAM[r.item.workflowStatus].toLowerCase()}`}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-sm"><Link href="/beheer/marketing/website/content?eigenaar=mij" className="text-jr-link">Alles op mijn stapel ({mijnStapel.length})</Link></p>
+            </>
+          )}
+        </section>
+        <section className="rounded-xl bg-white p-6 shadow-sm">
+          <h2 className="mb-1 text-base">Per taal</h2>
+          <p className="mb-3 text-xs text-gray-500">Nederlands is de bron. Verouderd: een vertaling op een oudere nl-versie dan de huidige goedgekeurde.</p>
+          <table className="w-full text-sm">
+            <thead><tr className="text-left text-xs text-gray-500"><th className="pb-2 font-normal">Taal</th><th className="pb-2 font-normal">Items</th><th className="pb-2 font-normal">Goedgekeurd</th><th className="pb-2 font-normal">Open</th><th className="pb-2 font-normal">Verouderd</th></tr></thead>
+            <tbody>
+              {perTaal.map((t) => (
+                <tr key={t.taal} className="border-t border-gray-100">
+                  <td className="py-2"><Link href={`/beheer/marketing/website/content?taal=${t.taal}`} className="text-jr-link">{TAAL_NAAM[t.taal]}</Link></td>
+                  <td>{t.totaal}</td><td>{t.goedgekeurd}</td><td>{t.open}</td>
+                  <td>{t.verouderd ? <Link href={`/beheer/marketing/website/content?taal=${t.taal}&verouderd=ja`} className="text-[#94590A]">{t.verouderd}</Link> : 0}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
         <section className="rounded-xl bg-white p-6 shadow-sm">
           <h2 className="mb-1 text-base">Ontbrekende verplichte velden</h2>
           <p className="mb-3 text-xs text-gray-500">Wat goedkeuring nu tegenhoudt.</p>

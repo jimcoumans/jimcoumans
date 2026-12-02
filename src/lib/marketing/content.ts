@@ -10,6 +10,7 @@ import {
   marketingContentComments,
   marketingContentIndustryLinks,
   marketingContentItems,
+  marketingContentRelations,
   marketingContentRevisions,
   marketingContentSubjectLinks,
   marketingCoverage,
@@ -24,6 +25,7 @@ import {
 import { seinWebsite } from '../publiek/website'
 import { MarketingFout, magMarketing, type OnderwerpType } from './registers'
 import { soortVan, standaardModus, toegestaneModi, veldenVan, type Paginasoort, type Veld } from './velden'
+import { VeldwaardeFout, isLeegOpgeslagen, isVerouderd, naarOpslag, normaliseerContentPad, type ContentKind, type Taal } from './contentmodel'
 
 /* -------------------------------------------------------------------------
    Content van Marketing → Website: aanmaken, velden met overerving,
@@ -53,7 +55,7 @@ export type VeldStaat = {
   gelijkAanBron: boolean
 }
 
-const leeg = (s: string | null | undefined) => !String(s ?? '').trim()
+const leeg = (s: string | null | undefined) => isLeegOpgeslagen(s)
 const gelijk = (a: string, b: string) => a.replace(/\s+/g, ' ').trim().toLowerCase() === b.replace(/\s+/g, ' ').trim().toLowerCase()
 
 /** De algemene pagina van een onderwerp: de bron van zijn branchevarianten. */
@@ -100,16 +102,21 @@ export function veldStaten(soort: Paginasoort, blokken: MarketingContentBlock[],
 /* ------------------------------- Aanmaken ------------------------------- */
 
 export async function maakContent(
-  inv: { kind: 'page' | 'case' | 'review' | 'faq' | 'insight'; subjectId?: string | null; industryId?: string | null; title: string; ownerId?: string | null; demo?: boolean },
+  inv: { kind: ContentKind; subjectId?: string | null; industryId?: string | null; title: string; ownerId?: string | null; demo?: boolean; slug?: string | null; path?: string | null },
   user: { id: string; role: Rol },
 ) {
   eis(user.role, 'bewerken')
   const subjectId = inv.kind === 'page' ? inv.subjectId || null : null
   const industryId = inv.kind === 'page' ? inv.industryId || null : null
+  const path = inv.path ? normaliseerContentPad(inv.path) : null
+  if (inv.path && !path) throw new MarketingFout('Het pad moet beginnen met een / en mag geen spaties bevatten.')
+  const slug = inv.slug?.trim() || null
+  if (path && !slug) throw new MarketingFout('Geef een slug: met een pad is die verplicht.')
+  if (path && !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug!)) throw new MarketingFout('Een slug heeft alleen kleine letters, cijfers en streepjes.')
   return db.transaction(async (tx) => {
     const [item] = await tx
       .insert(marketingContentItems)
-      .values({ contentKind: inv.kind, subjectId, industryId, title: inv.title.trim(), ownerId: inv.ownerId ?? user.id, demo: inv.demo ?? false })
+      .values({ contentKind: inv.kind, subjectId, industryId, title: inv.title.trim(), ownerId: inv.ownerId === undefined ? user.id : inv.ownerId, demo: inv.demo ?? false, slug, path })
       .returning()
     const soort = soortVan(item!)
     await tx.insert(marketingContentBlocks).values(
@@ -149,9 +156,22 @@ export async function haalContent(id: string) {
     .innerJoin(marketingAssets, eq(marketingAssets.id, marketingContentAssetLinks.assetId))
     .where(eq(marketingContentAssetLinks.contentItemId, id))
     .orderBy(asc(marketingContentAssetLinks.sortOrder))
+  // Taal: bij een vertaling de nl-bron, bij nl de vertalingen.
+  const [nlBron] = item.translationOfId ? await db.select().from(marketingContentItems).where(eq(marketingContentItems.id, item.translationOfId)).limit(1) : [null]
+  const vertalingen = item.language === 'nl' ? await db.select().from(marketingContentItems).where(and(eq(marketingContentItems.translationOfId, id), ne(marketingContentItems.workflowStatus, 'archived'))) : []
+  const relaties = await db
+    .select({ r: marketingContentRelations, doel: { id: marketingContentItems.id, title: marketingContentItems.title } })
+    .from(marketingContentRelations)
+    .leftJoin(marketingContentItems, eq(marketingContentItems.id, marketingContentRelations.targetItemId))
+    .where(eq(marketingContentRelations.contentItemId, id))
   return {
     item,
     soort,
+    taal: item.language as Taal,
+    nlBron: nlBron ?? null,
+    vertalingen,
+    verouderd: isVerouderd(item.language as Taal, item.sourceRevisionId, nlBron?.approvedRevisionId ?? null),
+    relaties,
     onderwerp: onderwerp ?? null,
     branche: branche ?? null,
     eigenaar: eigenaar ?? null,
@@ -212,7 +232,15 @@ export async function bewaarVelden(id: string, invoer: Record<string, { mode?: M
       if (!nieuw) continue
       const modi = toegestaneModi(detail.soort, vs.veld)
       const modus = nieuw.mode && modi.includes(nieuw.mode) ? nieuw.mode : vs.modus
-      const waarde = nieuw.value !== undefined ? nieuw.value.replace(/\r\n/g, '\n').trim() : vs.eigen
+      let waarde = vs.eigen
+      if (nieuw.value !== undefined) {
+        try {
+          waarde = naarOpslag(vs.veld, nieuw.value)
+        } catch (e) {
+          if (e instanceof VeldwaardeFout) throw new MarketingFout(e.message)
+          throw e
+        }
+      }
       if (modus === vs.modus && waarde === vs.eigen) continue
       gewijzigd.push(vs.veld.sleutel)
       await tx
@@ -246,8 +274,16 @@ async function markeerAfhankelijken(tx: Tx, subjectId: string, velden: string[])
   if (ids.length) await tx.update(marketingContentItems).set({ needsReview: true }).where(inArray(marketingContentItems.id, ids))
 }
 
-export async function bewaarGegevens(id: string, inv: { title?: string; slug?: string; ownerId?: string | null; targetUrl?: string }, user: { id: string; role: Rol }) {
+export async function bewaarGegevens(id: string, inv: { title?: string; slug?: string; ownerId?: string | null; targetUrl?: string; path?: string }, user: { id: string; role: Rol }) {
   eis(user.role, 'bewerken')
+  let path: string | null | undefined
+  if (inv.path !== undefined) {
+    path = inv.path.trim() ? normaliseerContentPad(inv.path) : null
+    if (inv.path.trim() && !path) throw new MarketingFout('Het pad moet beginnen met een / en mag geen spaties bevatten.')
+    const [it] = await db.select({ language: marketingContentItems.language }).from(marketingContentItems).where(eq(marketingContentItems.id, id)).limit(1)
+    // Een vertaling heeft het pad van zijn nl-bron; de site zet er /li, /de of /en voor.
+    if (it && it.language !== 'nl') path = undefined
+  }
   await db
     .update(marketingContentItems)
     .set({
@@ -255,6 +291,7 @@ export async function bewaarGegevens(id: string, inv: { title?: string; slug?: s
       ...(inv.slug !== undefined ? { slug: inv.slug.trim() || null } : {}),
       ...(inv.ownerId !== undefined ? { ownerId: inv.ownerId || null } : {}),
       ...(inv.targetUrl !== undefined ? { targetUrl: inv.targetUrl.trim() || null } : {}),
+      ...(path !== undefined ? { path } : {}),
       updatedAt: new Date(),
     })
     .where(eq(marketingContentItems.id, id))
@@ -315,11 +352,17 @@ async function legVast(tx: Tx, detail: ContentDetail, kind: 'concept' | 'review'
   const snapshot = {
     titel: detail.item.title,
     soort: detail.soort,
+    taal: detail.item.language,
+    slug: detail.item.slug,
+    pad: detail.nlBron?.path ?? detail.item.path,
     context: { onderwerp: detail.onderwerp?.name ?? null, branche: detail.branche?.name ?? null },
     velden: detail.velden.map((v) => ({ sleutel: v.veld.sleutel, modus: v.modus, eigen: v.eigen, effectief: v.effectief, herkomst: v.herkomst })),
     koppelingen: detail.koppelingen,
   }
-  const [r] = await tx.insert(marketingContentRevisions).values({ contentItemId: detail.item.id, kind, snapshot, authorId: userId, changeNote: note?.trim() || null }).returning()
+  const [r] = await tx
+    .insert(marketingContentRevisions)
+    .values({ contentItemId: detail.item.id, kind, snapshot, authorId: userId, changeNote: note?.trim() || null, language: detail.item.language, sourceRevisionId: detail.item.sourceRevisionId })
+    .returning()
   return r!
 }
 
@@ -335,10 +378,27 @@ export async function dienIn(id: string, user: { id: string; role: Rol }, note?:
   })
 }
 
+/**
+ * Wie akkoord geeft: een beheerder voor alles, en de eigenaar (de specialist)
+ * voor zijn eigen onderwerp. Bij een vertaling telt ook de eigenaar van de
+ * nl-bron. Nalezen gaat hierin op: een goedgekeurde nl-versie met een pad
+ * telt op de site als nagelezen.
+ */
+export function magAkkoord(
+  user: { id: string; role: Rol },
+  item: Pick<MarketingContentItem, 'ownerId'>,
+  nlBron?: Pick<MarketingContentItem, 'ownerId'> | null,
+): boolean {
+  if (magMarketing(user.role, 'beoordelen')) return true
+  if (!magMarketing(user.role, 'bewerken')) return false
+  return (!!item.ownerId && item.ownerId === user.id) || (!!nlBron?.ownerId && nlBron.ownerId === user.id)
+}
+
 export async function keurGoed(id: string, user: { id: string; role: Rol }, note?: string) {
-  eis(user.role, 'beoordelen')
+  eis(user.role, 'bewerken')
   const d = await haalContent(id)
   if (!d) throw new MarketingFout('Onbekende content.')
+  if (!magAkkoord(user, d.item, d.nlBron)) throw new MarketingFout('Akkoord geeft de eigenaar van dit item of een beheerder.')
   if (d.item.workflowStatus !== 'in_review') throw new MarketingFout('Goedkeuren kan alleen vanuit review.')
   const v = valideer(d)
   if (v.fouten.length) throw new MarketingFout(v.fouten.join(' '))
@@ -346,14 +406,17 @@ export async function keurGoed(id: string, user: { id: string; role: Rol }, note
     const r = await legVast(tx, d, 'approved', user.id, note)
     await tx.update(marketingContentItems).set({ workflowStatus: 'approved', approvedRevisionId: r.id, needsReview: false, updatedAt: new Date() }).where(eq(marketingContentItems.id, id))
   })
-  await seinWebsite(['content'])
+  // Een goedgekeurde nl-versie met een pad telt als nagelezen: ook die lijst opnieuw.
+  await seinWebsite(['content', 'nagelezen'])
 }
 
 export async function stuurTerug(id: string, user: { id: string; role: Rol }, note: string) {
-  eis(user.role, 'beoordelen')
+  eis(user.role, 'bewerken')
   if (!note.trim()) throw new MarketingFout('Schrijf erbij waarom het terug gaat.')
   const [item] = await db.select().from(marketingContentItems).where(eq(marketingContentItems.id, id)).limit(1)
   if (!item || item.workflowStatus !== 'in_review') throw new MarketingFout('Terugsturen kan alleen vanuit review.')
+  const [nlBron] = item.translationOfId ? await db.select().from(marketingContentItems).where(eq(marketingContentItems.id, item.translationOfId)).limit(1) : [null]
+  if (!magAkkoord(user, item, nlBron)) throw new MarketingFout('Terugsturen doet de eigenaar van dit item of een beheerder.')
   await db.transaction(async (tx) => {
     await tx.insert(marketingContentComments).values({ contentItemId: id, body: note.trim(), authorId: user.id })
     await tx.update(marketingContentItems).set({ workflowStatus: 'draft', updatedAt: new Date() }).where(eq(marketingContentItems.id, id))
@@ -369,7 +432,7 @@ export async function archiveer(id: string, user: { id: string; role: Rol }, not
     await legVast(tx, d, 'archived', user.id, note)
     await tx.update(marketingContentItems).set({ workflowStatus: 'archived', updatedAt: new Date() }).where(eq(marketingContentItems.id, id))
   })
-  await seinWebsite(['content'])
+  await seinWebsite(['content', 'nagelezen'])
 }
 
 /** Publicatie vastleggen, nadat iemand het met de hand in WordPress heeft gezet. */
@@ -408,7 +471,7 @@ export async function bewijsVoor(ctx: { subjectId?: string | null; industryId?: 
   const items = await db
     .select()
     .from(marketingContentItems)
-    .where(and(ne(marketingContentItems.contentKind, 'page'), ne(marketingContentItems.workflowStatus, 'archived')))
+    .where(and(inArray(marketingContentItems.contentKind, ['case', 'review', 'faq', 'insight']), eq(marketingContentItems.language, 'nl'), ne(marketingContentItems.workflowStatus, 'archived')))
   if (!items.length) return []
   const ids = items.map((i) => i.id)
   const sl = await db.select().from(marketingContentSubjectLinks).where(inArray(marketingContentSubjectLinks.contentItemId, ids))
@@ -439,6 +502,11 @@ export async function bewijsVoor(ctx: { subjectId?: string | null; industryId?: 
 export type ContentRij = {
   item: MarketingContentItem
   soort: Paginasoort
+  taal: Taal
+  /** Vertaling op een oudere nl-versie dan de huidige goedgekeurde. */
+  verouderd: boolean
+  /** De titel van de nl-bron, bij een vertaling. */
+  bronTitel: string | null
   onderwerp: string | null
   onderwerpType: OnderwerpType | null
   branche: string | null
@@ -463,6 +531,7 @@ export async function alleContent(opts: { ookGearchiveerd?: boolean } = {}): Pro
   const blokken = await db.select().from(marketingContentBlocks).where(inArray(marketingContentBlocks.contentItemId, ids))
   const sl = await db.select().from(marketingContentSubjectLinks).where(inArray(marketingContentSubjectLinks.contentItemId, ids))
   const il = await db.select().from(marketingContentIndustryLinks).where(inArray(marketingContentIndustryLinks.contentItemId, ids))
+  const perId = new Map(items.map((r) => [r.item.id, r.item]))
   const bronnen = new Map<string, MarketingContentItem>()
   for (const r of items) if (r.item.contentKind === 'page' && r.item.subjectId && !r.item.industryId) bronnen.set(r.item.subjectId, r.item)
   return items.map((r) => {
@@ -471,9 +540,13 @@ export async function alleContent(opts: { ookGearchiveerd?: boolean } = {}): Pro
     const eigen = blokken.filter((b) => b.contentItemId === r.item.id)
     const bronBlokken = soort === 'variant' ? (bron ? blokken.filter((b) => b.contentItemId === bron.id) : []) : null
     const validatie = valideer({ soort, velden: veldStaten(soort, eigen, bronBlokken), bron })
+    const nl = r.item.translationOfId ? perId.get(r.item.translationOfId) ?? null : null
     return {
       item: r.item,
       soort,
+      taal: r.item.language as Taal,
+      verouderd: isVerouderd(r.item.language as Taal, r.item.sourceRevisionId, nl?.approvedRevisionId ?? null),
+      bronTitel: nl?.title ?? null,
       onderwerp: r.onderwerp,
       onderwerpType: (r.onderwerpType as OnderwerpType | null) ?? null,
       branche: r.branche,
@@ -487,6 +560,9 @@ export async function alleContent(opts: { ookGearchiveerd?: boolean } = {}): Pro
 
 export type Filters = {
   soort?: string
+  taal?: string
+  /** 'ja': alleen vertalingen op een oudere nl-versie. */
+  verouderd?: string
   industryId?: string
   subjectId?: string
   ownerId?: string
@@ -501,6 +577,8 @@ export function filterContent(rijen: ContentRij[], f: Filters): ContentRij[] {
   return rijen.filter(
     (r) =>
       (!f.soort || r.soort === f.soort) &&
+      (!f.taal || r.taal === f.taal) &&
+      (f.verouderd !== 'ja' || r.verouderd) &&
       (!f.industryId || r.industryIds.includes(f.industryId)) &&
       (!f.subjectId || r.subjectIds.includes(f.subjectId)) &&
       (!f.ownerId || r.item.ownerId === f.ownerId) &&
@@ -682,4 +760,67 @@ export async function matrixCsv(type: OnderwerpType) {
   const kop = ['Onderwerp', 'Algemeen', ...m.branches.map((b) => b.name)]
   const regels = m.rijen.map((r) => [r.onderwerp.name, CEL_NAAM[r.algemeenStatus], ...r.cellen.map((c) => CEL_NAAM[c.status])])
   return [kop, ...regels].map((rij) => rij.map((c) => csvCel(String(c))).join(',')).join('\n')
+}
+
+/* ------------------------------- Vertalen ------------------------------- */
+
+/**
+ * Een nieuwe vertaling (li, de of en) van een nl-item: een eigen item met de
+ * inhoud van de huidige nl-versie als startpunt, in concept. Hij onthoudt op
+ * welke goedgekeurde nl-versie hij gebaseerd is; zonder goedgekeurde nl-versie
+ * is dat niets, en dan telt hij als verouderd zodra nl goedgekeurd wordt.
+ * Het vertaalscherm zelf komt in een latere fase.
+ */
+export async function maakVertaling(nlId: string, taal: Taal, user: { id: string; role: Rol }) {
+  eis(user.role, 'bewerken')
+  if (taal === 'nl') throw new MarketingFout('Kies een andere taal dan Nederlands.')
+  const d = await haalContent(nlId)
+  if (!d) throw new MarketingFout('Onbekende content.')
+  if (d.item.language !== 'nl') throw new MarketingFout('Vertaal vanuit de Nederlandse versie.')
+  if (d.item.workflowStatus === 'archived') throw new MarketingFout('Gearchiveerde content vertaal je niet.')
+  if (d.item.contentKind === 'page' || d.item.contentKind === 'insight') throw new MarketingFout('Pagina’s en insights van het eerste model vertaal je (nog) niet.')
+  if (d.vertalingen.some((v) => v.language === taal)) throw new MarketingFout('Deze taal bestaat al voor dit item.')
+  // De inhoud van de goedgekeurde nl-versie, anders wat er nu staat.
+  let eigen = new Map(d.velden.map((v) => [v.veld.sleutel, { value: v.eigen, mode: v.modus }]))
+  if (d.item.approvedRevisionId) {
+    const [rev] = await db.select().from(marketingContentRevisions).where(eq(marketingContentRevisions.id, d.item.approvedRevisionId)).limit(1)
+    const snap = rev?.snapshot as { velden?: { sleutel: string; modus: Modus; eigen: string }[] } | undefined
+    if (snap?.velden) eigen = new Map(snap.velden.map((v) => [v.sleutel, { value: v.eigen, mode: v.modus }]))
+  }
+  return db.transaction(async (tx) => {
+    const [item] = await tx
+      .insert(marketingContentItems)
+      .values({
+        contentKind: d.item.contentKind,
+        title: d.item.title,
+        slug: d.item.slug,
+        ownerId: user.id,
+        demo: d.item.demo,
+        language: taal,
+        translationOfId: d.item.id,
+        sourceRevisionId: d.item.approvedRevisionId,
+      })
+      .returning()
+    await tx.insert(marketingContentBlocks).values(
+      d.velden.map((v) => ({ contentItemId: item!.id, fieldKey: v.veld.sleutel, value: eigen.get(v.veld.sleutel)?.value || null, mode: eigen.get(v.veld.sleutel)?.mode ?? v.modus, updatedBy: user.id })),
+    )
+    return item!
+  })
+}
+
+/**
+ * Een vertaling bijgewerkt naar de huidige nl-versie: dan zet de vertaler
+ * hem daarop. De tekst verandert niet; een goedgekeurde vertaling wordt weer
+ * een concept, want de nieuwe basis moet nog beoordeeld worden.
+ */
+export async function baseerOpHuidigeNl(id: string, user: { id: string; role: Rol }) {
+  eis(user.role, 'bewerken')
+  const d = await haalContent(id)
+  if (!d || !d.nlBron) throw new MarketingFout('Dit is geen vertaling.')
+  if (!d.nlBron.approvedRevisionId) throw new MarketingFout('De Nederlandse versie is nog niet goedgekeurd.')
+  if (d.item.sourceRevisionId === d.nlBron.approvedRevisionId) return
+  await db
+    .update(marketingContentItems)
+    .set({ sourceRevisionId: d.nlBron.approvedRevisionId, updatedAt: new Date(), ...(d.item.workflowStatus === 'approved' || d.item.workflowStatus === 'in_review' ? { workflowStatus: 'draft' as const } : {}) })
+    .where(eq(marketingContentItems.id, id))
 }

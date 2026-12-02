@@ -25,6 +25,7 @@ import {
 } from '@/lib/marketing/registers'
 import {
   archiveer,
+  baseerOpHuidigeNl,
   bevestigPublicatie,
   bewaarGegevens,
   bewaarVelden,
@@ -32,6 +33,7 @@ import {
   keurGoed,
   maakContent,
   maakVariant,
+  maakVertaling,
   ontkoppelAsset,
   plaatsOpmerking,
   stuurTerug,
@@ -41,6 +43,9 @@ import {
   zetPlanning,
   type Modus,
 } from '@/lib/marketing/content'
+import { NIEUWE_SOORTEN } from '@/lib/marketing/velden'
+import { isTaal, type ContentKind } from '@/lib/marketing/contentmodel'
+import { bekijkImport, voerImportUit, type ImportUitslag, type ImportVoorvertoning } from '@/lib/marketing/import'
 
 /* -------------------------------------------------------------------------
    Acties van Marketing → Website. Elke actie controleert zelf de rechten:
@@ -156,13 +161,13 @@ export async function nieuweContentActie(f: FormData): Promise<ActionResult> {
   let id = ''
   const r = await veilig(async () => {
     const kind = tekst(f, 'kind')
-    if (!['page', 'case', 'review', 'faq', 'insight'].includes(kind)) throw new MarketingFout('Kies een soort content.')
+    if (!['page', 'case', 'review', 'faq', 'insight', ...NIEUWE_SOORTEN].includes(kind)) throw new MarketingFout('Kies een soort content.')
     if (kind === 'page' && !tekst(f, 'subjectId') && !tekst(f, 'industryId')) throw new MarketingFout('Kies een onderwerp, een branche of allebei.')
     if (kind !== 'page' && !tekst(f, 'title')) throw new MarketingFout('Geef een titel.')
     const it =
       kind === 'page' && !tekst(f, 'title')
         ? await maakVariant(tekst(f, 'subjectId'), tekst(f, 'industryId') || null, u)
-        : await maakContent({ kind: kind as 'page', subjectId: tekst(f, 'subjectId') || null, industryId: tekst(f, 'industryId') || null, title: tekst(f, 'title') }, u)
+        : await maakContent({ kind: kind as ContentKind, subjectId: tekst(f, 'subjectId') || null, industryId: tekst(f, 'industryId') || null, title: tekst(f, 'title'), slug: tekst(f, 'slug') || null, path: tekst(f, 'path') || null }, u)
     id = it.id
   })
   if (!r.ok) return r
@@ -206,7 +211,7 @@ export async function bewaarGegevensActie(f: FormData): Promise<ActionResult> {
   const u = await requireStaff()
   return veilig(async () => {
     if (!tekst(f, 'title')) throw new MarketingFout('Geef een titel.')
-    await bewaarGegevens(tekst(f, 'id'), { title: tekst(f, 'title'), slug: tekst(f, 'slug'), ownerId: tekst(f, 'ownerId') || null, targetUrl: tekst(f, 'targetUrl') }, u)
+    await bewaarGegevens(tekst(f, 'id'), { title: tekst(f, 'title'), slug: tekst(f, 'slug'), ownerId: tekst(f, 'ownerId') || null, targetUrl: tekst(f, 'targetUrl'), ...(f.has('path') ? { path: tekst(f, 'path') } : {}) }, u)
   })
 }
 
@@ -226,6 +231,7 @@ export async function workflowActie(f: FormData): Promise<ActionResult> {
     else if (stap === 'terugsturen') await stuurTerug(id, u, note)
     else if (stap === 'archiveren') await archiveer(id, u, note)
     else if (stap === 'terugtrekken') await trekTerug(id, u)
+    else if (stap === 'basis') await baseerOpHuidigeNl(id, u)
     else throw new MarketingFout('Onbekende stap.')
   })
 }
@@ -254,4 +260,55 @@ export async function assetActie(f: FormData): Promise<ActionResult> {
     const r = tekst(f, 'rightsStatus')
     await voegAssetToe(tekst(f, 'id'), { storageReference: tekst(f, 'storageReference'), altText: tekst(f, 'altText'), rightsStatus: r === 'granted' || r === 'denied' ? r : 'unknown', role: tekst(f, 'role') }, u)
   })
+}
+
+/* ------------------------------- Vertalen ------------------------------- */
+
+/** Een nieuwe vertaling (li, de of en) op basis van de huidige nl-versie, in concept. */
+export async function vertalingActie(f: FormData): Promise<ActionResult> {
+  const u = await requireStaff()
+  let id = ''
+  const r = await veilig(async () => {
+    const taal = tekst(f, 'taal')
+    if (!isTaal(taal) || taal === 'nl') throw new MarketingFout('Kies Limburgs, Duits of Engels.')
+    id = (await maakVertaling(tekst(f, 'id'), taal, u)).id
+  })
+  if (!r.ok) return r
+  redirect(`${BASIS}/content/${id}`)
+}
+
+/* -------------------------------- Import -------------------------------- */
+
+export type ImportActieUitslag =
+  | { ok: true; stap: 'bekijk'; voorvertoning: ImportVoorvertoning }
+  | { ok: true; stap: 'inlezen'; uitslag: ImportUitslag }
+  | { ok: false; error: string }
+
+/**
+ * De import van de site: eerst bekijken (er verandert niets), dan inlezen.
+ * Alleen een beheerder. Nooit overschrijven: zie src/lib/marketing/import.ts.
+ */
+export async function importActie(f: FormData): Promise<ImportActieUitslag> {
+  try {
+    const u = await beheerder()
+    const bestanden = await Promise.all(
+      f
+        .getAll('bestanden')
+        .filter((x): x is File => typeof x === 'object' && x !== null && 'text' in x && (x as File).size > 0)
+        .map(async (b) => ({ naam: b.name, tekst: await b.text() })),
+    )
+    if (!bestanden.length) return { ok: false, error: 'Kies een of meer JSON-bestanden uit export/portaal.' }
+    if (tekst(f, 'stap') === 'inlezen') {
+      const uitslag = await voerImportUit(bestanden, u, tekst(f, 'status') === 'in_review' ? 'in_review' : 'draft')
+      revalidatePath(BASIS, 'layout')
+      return { ok: true, stap: 'inlezen', uitslag }
+    }
+    return { ok: true, stap: 'bekijk', voorvertoning: await bekijkImport(bestanden, u) }
+  } catch (error) {
+    if (error instanceof MarketingFout) return { ok: false, error: error.message }
+    const melding = describeDbError(error)
+    if (melding) return { ok: false, error: melding }
+    console.error('[marketing] import mislukt:', error)
+    return { ok: false, error: 'De import is mislukt; er is niets ingelezen. Kijk in de serverlogs.' }
+  }
 }

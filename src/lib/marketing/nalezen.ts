@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { db } from '@/db'
 import { users, websitePageEvents, websitePages } from '@/db/schema'
+import { contentAkkoord } from '../publiek/content'
 import {
   MAX_PRAKTIJK,
   NalezenFout,
@@ -14,6 +15,7 @@ import {
   type PraktijkPagina,
   type ReviewStatus,
   type SitePagina,
+  voegAkkoordSamen,
 } from './nalezen-regels'
 import { magMarketing } from './registers'
 
@@ -182,8 +184,17 @@ export async function logboek(pageIds: string[]) {
     .orderBy(desc(websitePageEvents.createdAt))
 }
 
-/** Voor de openbare API: wat akkoord is en nog op de site staat. */
+/**
+ * Voor de openbare API: wat akkoord is en nog op de site staat. Sinds het
+ * contentmodel (fase 0) ook de paden met een goedgekeurde nl-versie in de
+ * contentmodule. Staat een pad in allebei, dan telt het akkoord uit Nalezen.
+ */
 export async function akkoordVoorSite(): Promise<AkkoordPagina[]> {
+  const [uitNalezen, uitContent] = await Promise.all([akkoordUitNalezen(), contentAkkoord()])
+  return voegAkkoordSamen(uitNalezen, uitContent)
+}
+
+async function akkoordUitNalezen(): Promise<AkkoordPagina[]> {
   const rijen = await db
     .select({
       path: websitePages.path,
