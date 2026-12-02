@@ -48,3 +48,10 @@
 # het niet samenvalt met de andere runs.
 [functions."performance"]
   schedule = "17 3 * * *"
+
+# Elk uur de content van jamesrobinson.nl ophalen: wat via de chat in de code
+# van de site veranderde, komt als concept met een oranje markering in het
+# portaal. Het vangnet naast het sein na een deploy. Op minuut 41, zodat het
+# niet samenvalt met de andere runs. Zie netlify/functions/website-sync.mts.
+[functions."website-sync"]
+  schedule = "41 * * * *"

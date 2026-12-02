@@ -34,6 +34,7 @@ import {
   maakContent,
   maakVariant,
   maakVertaling,
+  neemChatconceptOver,
   ontkoppelAsset,
   plaatsOpmerking,
   stuurTerug,
@@ -46,6 +47,7 @@ import {
 import { NIEUWE_SOORTEN } from '@/lib/marketing/velden'
 import { isTaal, type ContentKind } from '@/lib/marketing/contentmodel'
 import { bekijkImport, voerImportUit, type ImportUitslag, type ImportVoorvertoning } from '@/lib/marketing/import'
+import { synchroniseerNu } from '@/lib/marketing/sync'
 
 /* -------------------------------------------------------------------------
    Acties van Marketing → Website. Elke actie controleert zelf de rechten:
@@ -232,6 +234,7 @@ export async function workflowActie(f: FormData): Promise<ActionResult> {
     else if (stap === 'archiveren') await archiveer(id, u, note)
     else if (stap === 'terugtrekken') await trekTerug(id, u)
     else if (stap === 'basis') await baseerOpHuidigeNl(id, u)
+    else if (stap === 'chat-overnemen') await neemChatconceptOver(id, u)
     else throw new MarketingFout('Onbekende stap.')
   })
 }
@@ -310,5 +313,21 @@ export async function importActie(f: FormData): Promise<ImportActieUitslag> {
     if (melding) return { ok: false, error: melding }
     console.error('[marketing] import mislukt:', error)
     return { ok: false, error: 'De import is mislukt; er is niets ingelezen. Kijk in de serverlogs.' }
+  }
+}
+
+/** De knop "Nu synchroniseren": de site naar het portaal. Alleen een beheerder. */
+export async function syncActie(): Promise<ActionResult> {
+  const u = await requireStaff()
+  try {
+    if (!magMarketing(u.role, 'beheren')) return { ok: false, error: 'Alleen een beheerder start de sync met de site.' }
+    const uit = await synchroniseerNu(u)
+    revalidatePath(BASIS, 'layout')
+    if (uit.bezig) return { ok: false, error: 'Er loopt al een sync. Kijk zo bij de laatste runs.' }
+    return uit.ok ? { ok: true } : { ok: false, error: uit.samenvatting }
+  } catch (error) {
+    if (error instanceof MarketingFout) return { ok: false, error: error.message }
+    console.error('[marketing] sync mislukt:', error)
+    return { ok: false, error: 'De sync is mislukt; er is niets gewijzigd. Kijk in de serverlogs.' }
   }
 }

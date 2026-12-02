@@ -13,7 +13,7 @@ const BLADEN = [
   { href: '/beheer/marketing/website/kwaliteit', label: 'Kwaliteit', key: 'kwaliteit' },
   { href: '/beheer/marketing/website/aanvragen', label: 'Aanvragen', key: 'aanvragen' },
   { href: '/beheer/marketing/website/melding', label: 'Melding', key: 'melding' },
-  { href: '/beheer/marketing/website/import', label: 'Import', key: 'import' },
+  { href: '/beheer/marketing/website/import', label: 'Import en sync', key: 'import' },
 ] as const
 
 export function WebsiteTabs({ actief }: { actief: (typeof BLADEN)[number]['key'] }) {
@@ -51,6 +51,23 @@ export function StatusLabel({ status, kort = false }: { status: CelStatus; kort?
     <span className={`inline-flex items-center gap-1 whitespace-nowrap ${s.klasse}`}>
       <span aria-hidden="true">{s.teken}</span>
       <span className={kort ? 'sr-only' : ''}>{CEL_NAAM[status]}</span>
+    </span>
+  )
+}
+
+/** Het moment van de markering, kort en in Nederlandse tijd. */
+const moment = (d: Date) => d.toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Amsterdam' })
+
+/**
+ * De oranje markering: dit item kwam via de chat in de code van de site en
+ * wacht hier op akkoord. Het bolletje is versiering; de tekst zegt het ook.
+ */
+export function ChatMarkering({ sinds, kort = false }: { sinds: Date | null; kort?: boolean }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-[#94590A]">
+      <span aria-hidden="true" className="inline-block h-2.5 w-2.5 rounded-full bg-jr-orange" />
+      <span className={kort ? 'sr-only' : ''}>Uit de chat · wacht op akkoord</span>
+      {sinds && !kort && <span className="text-gray-500">· {moment(sinds)}</span>}
     </span>
   )
 }

@@ -67,9 +67,9 @@ async function bestaande() {
     .where(and(eq(marketingContentItems.language, 'nl'), sql`${marketingContentItems.slug} IS NOT NULL`))
 }
 
-const naamSleutel = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ')
+export const naamSleutel = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ')
 
-async function context(items: ImportItem[]) {
+export async function context(items: ImportItem[]) {
   const mails = [...new Set(items.map((i) => i.eigenaar).filter((m): m is string => !!m))]
   const team = mails.length
     ? await db.select({ id: users.id, email: users.email, role: users.role }).from(users).where(inArray(sql`lower(${users.email})`, mails))
@@ -80,7 +80,9 @@ async function context(items: ImportItem[]) {
   return { eigenaar, klant }
 }
 
-function vat(plan: ImportStap[], fouten: ImportFout[], ctx: Awaited<ReturnType<typeof context>>): ImportVoorvertoning {
+export type ImportContext = Awaited<ReturnType<typeof context>>
+
+function vat(plan: ImportStap[], fouten: ImportFout[], ctx: ImportContext): ImportVoorvertoning {
   const nieuw = plan.filter((s) => s.actie === 'nieuw')
   const soorten = [...new Set(plan.map((s) => s.item.soort))]
   const onbekendeVelden = new Map<string, number>()
@@ -123,64 +125,88 @@ export async function voerImportUit(bestanden: ImportBestand[], user: { id: stri
       .where(and(eq(marketingContentItems.language, 'nl'), sql`${marketingContentItems.slug} IS NOT NULL`))
     const plan = planImport(items, al)
     const nieuw = plan.filter((s) => s.actie === 'nieuw').map((s) => s.item)
-    for (const deel of IN_DELEN(nieuw)) {
-      const ingevoegd = await tx
-        .insert(marketingContentItems)
-        .values(
-          deel.map((i) => ({
-            contentKind: i.soort,
-            title: i.titel,
-            slug: i.slug,
-            path: i.pad,
-            ownerId: (i.eigenaar && ctx.eigenaar.get(i.eigenaar)) || null,
-            workflowStatus: status,
-            language: 'nl' as const,
-          })),
-        )
-        .returning({ id: marketingContentItems.id, soort: marketingContentItems.contentKind, slug: marketingContentItems.slug })
-      const idVan = new Map(ingevoegd.map((r) => [`${r.soort}|${r.slug}`, r.id]))
-      const blokken: (typeof marketingContentBlocks.$inferInsert)[] = []
-      const revisies: (typeof marketingContentRevisions.$inferInsert)[] = []
-      const klantLinks: (typeof marketingContentClientLinks.$inferInsert)[] = []
-      const relaties: (typeof marketingContentRelations.$inferInsert)[] = []
-      for (const i of deel) {
-        const id = idVan.get(`${i.soort}|${i.slug}`)!
-        const velden = veldenVan(i.soort as Paginasoort).map((v) => {
-          const waarde = i.velden[v.sleutel] !== undefined ? naarOpslag(v, i.velden[v.sleutel]) : ''
-          return { veld: v, waarde }
-        })
-        for (const { veld, waarde } of velden) blokken.push({ contentItemId: id, fieldKey: veld.sleutel, value: waarde || null, mode: 'override', updatedBy: user.id })
-        const klantIds = [...new Set(i.relaties.klanten.map((n) => ctx.klant.get(naamSleutel(n))).filter((k): k is string => !!k))]
-        for (const clientId of klantIds) klantLinks.push({ contentItemId: id, clientId })
-        for (const r of RELATIES) for (const ref of new Set(i.relaties[r])) relaties.push({ contentItemId: id, relation: r, targetRef: ref })
-        revisies.push({
-          contentItemId: id,
-          kind: status === 'in_review' ? 'review' : 'concept',
-          language: 'nl',
-          authorId: user.id,
-          changeNote: 'Ingelezen uit de bestanden van de website.',
-          snapshot: {
-            titel: i.titel,
-            soort: i.soort,
-            taal: 'nl',
-            slug: i.slug,
-            pad: i.pad,
-            context: { onderwerp: null, branche: null },
-            velden: velden.map(({ veld, waarde }) => ({ sleutel: veld.sleutel, modus: 'override', eigen: waarde, effectief: waarde, herkomst: waarde ? 'eigen' : 'leeg' })),
-            koppelingen: { subjectIds: [], industryIds: [], clientIds: klantIds },
-            relaties: i.relaties,
-          },
-        })
-      }
-      for (const d of IN_DELEN(blokken, 1000)) await tx.insert(marketingContentBlocks).values(d)
-      for (const d of IN_DELEN(revisies, 500)) await tx.insert(marketingContentRevisions).values(d)
-      for (const d of IN_DELEN(klantLinks, 1000)) await tx.insert(marketingContentClientLinks).values(d).onConflictDoNothing()
-      for (const d of IN_DELEN(relaties, 1000)) await tx.insert(marketingContentRelations).values(d).onConflictDoNothing()
-    }
+    for (const deel of IN_DELEN(nieuw)) await schrijfNieuw(tx, deel, ctx, { authorId: user.id, status, origin: 'import', note: 'Ingelezen uit de bestanden van de website.' })
     return { plan, ingevoegd: nieuw.length }
   })
   const relatiesGekoppeld = await koppelRelaties()
   return { ...vat(uitslag.plan, fouten, ctx), ingevoegd: uitslag.ingevoegd, relatiesGekoppeld }
+}
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
+
+/** De snapshot van een item zoals de site hem gaf: velden in de vorm van de opslag. */
+export function snapshotVanItem(i: ImportItem, klantIds: string[]) {
+  const velden = veldenVan(i.soort as Paginasoort).map((v) => ({ veld: v, waarde: i.velden[v.sleutel] !== undefined ? naarOpslag(v, i.velden[v.sleutel]) : '' }))
+  return {
+    velden,
+    snapshot: {
+      titel: i.titel,
+      soort: i.soort,
+      taal: 'nl' as const,
+      slug: i.slug,
+      pad: i.pad,
+      context: { onderwerp: null, branche: null },
+      velden: velden.map(({ veld, waarde }) => ({ sleutel: veld.sleutel, modus: 'override', eigen: waarde, effectief: waarde, herkomst: waarde ? 'eigen' : 'leeg' })),
+      koppelingen: { subjectIds: [] as string[], industryIds: [] as string[], clientIds: klantIds },
+      relaties: i.relaties,
+    },
+  }
+}
+
+export const klantIdsVan = (i: ImportItem, ctx: ImportContext) => [...new Set(i.relaties.klanten.map((n) => ctx.klant.get(naamSleutel(n))).filter((k): k is string => !!k))]
+
+/**
+ * Nieuwe nl-items schrijven, met velden, een eerste revisie, klanten en
+ * relaties. Gedeeld door de import en de sync met de site; de aanroeper
+ * heeft al gecontroleerd dat (soort, slug) vrij is.
+ */
+export async function schrijfNieuw(
+  tx: Tx,
+  deel: ImportItem[],
+  ctx: ImportContext,
+  o: { authorId: string | null; status: ImportStatus; origin: 'import' | 'chat'; note: string; hash?: (i: ImportItem) => string | null },
+): Promise<{ id: string; soort: string; slug: string; revisieId: string }[]> {
+  if (!deel.length) return []
+  const nu = new Date()
+  const ingevoegd = await tx
+    .insert(marketingContentItems)
+    .values(
+      deel.map((i) => {
+        const hash = o.hash?.(i) ?? null
+        return {
+          contentKind: i.soort,
+          title: i.titel,
+          slug: i.slug,
+          path: i.pad,
+          ownerId: (i.eigenaar && ctx.eigenaar.get(i.eigenaar)) || null,
+          workflowStatus: o.status,
+          language: 'nl' as const,
+          ...(hash ? { syncHash: hash, syncedAt: nu } : {}),
+        }
+      }),
+    )
+    .returning({ id: marketingContentItems.id, soort: marketingContentItems.contentKind, slug: marketingContentItems.slug })
+  const idVan = new Map(ingevoegd.map((r) => [`${r.soort}|${r.slug}`, r.id]))
+  const blokken: (typeof marketingContentBlocks.$inferInsert)[] = []
+  const revisies: (typeof marketingContentRevisions.$inferInsert)[] = []
+  const klantLinks: (typeof marketingContentClientLinks.$inferInsert)[] = []
+  const relaties: (typeof marketingContentRelations.$inferInsert)[] = []
+  for (const i of deel) {
+    const id = idVan.get(`${i.soort}|${i.slug}`)!
+    const klantIds = klantIdsVan(i, ctx)
+    const { velden, snapshot } = snapshotVanItem(i, klantIds)
+    for (const { veld, waarde } of velden) blokken.push({ contentItemId: id, fieldKey: veld.sleutel, value: waarde || null, mode: 'override', updatedBy: o.authorId })
+    for (const clientId of klantIds) klantLinks.push({ contentItemId: id, clientId })
+    for (const r of RELATIES) for (const ref of new Set(i.relaties[r])) relaties.push({ contentItemId: id, relation: r, targetRef: ref })
+    revisies.push({ contentItemId: id, kind: o.status === 'in_review' ? 'review' : 'concept', language: 'nl', authorId: o.authorId, changeNote: o.note, origin: o.origin, snapshot })
+  }
+  for (const d of IN_DELEN(blokken, 1000)) await tx.insert(marketingContentBlocks).values(d)
+  const revIds: { id: string; contentItemId: string }[] = []
+  for (const d of IN_DELEN(revisies, 500)) revIds.push(...(await tx.insert(marketingContentRevisions).values(d).returning({ id: marketingContentRevisions.id, contentItemId: marketingContentRevisions.contentItemId })))
+  for (const d of IN_DELEN(klantLinks, 1000)) await tx.insert(marketingContentClientLinks).values(d).onConflictDoNothing()
+  for (const d of IN_DELEN(relaties, 1000)) await tx.insert(marketingContentRelations).values(d).onConflictDoNothing()
+  const revVan = new Map(revIds.map((r) => [r.contentItemId, r.id]))
+  return ingevoegd.map((r) => ({ id: r.id, soort: r.soort, slug: r.slug!, revisieId: revVan.get(r.id)! }))
 }
 
 /**

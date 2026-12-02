@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { AppShell } from '@/components/AppShell'
 import { PaginaKop, type Cijfer } from '@/components/PaginaKop'
-import { WebsiteTabs } from '@/components/marketing/WebsiteKop'
+import { ChatMarkering, WebsiteTabs } from '@/components/marketing/WebsiteKop'
 import { marketingGebruiker } from '@/lib/marketing/toegang'
 import { alleContent, voortgang, VEROUDERD_DAGEN } from '@/lib/marketing/content'
 import { lijstBranches } from '@/lib/marketing/registers'
@@ -33,12 +33,15 @@ export default async function WebsiteOverzicht() {
     const lijst = rijen.filter((r) => r.taal === t)
     return { taal: t, totaal: lijst.length, goedgekeurd: lijst.filter((r) => r.item.approvedRevisionId).length, open: lijst.filter((r) => r.item.workflowStatus === 'draft' || r.item.workflowStatus === 'in_review').length, verouderd: lijst.filter((r) => r.verouderd).length }
   })
-  const mijnStapel = rijen.filter((r) => r.item.ownerId === user.id && (r.item.workflowStatus === 'draft' || r.item.workflowStatus === 'in_review' || r.verouderd))
+  const mijnStapel = rijen.filter((r) => r.item.ownerId === user.id && (r.item.workflowStatus === 'draft' || r.item.workflowStatus === 'in_review' || r.verouderd || r.item.chatRevisionId))
+  // Uit de chat: wat de sync met de site als concept klaarzette en op akkoord wacht.
+  const uitChat = rijen.filter((r) => r.item.chatRevisionId).sort((a, b) => (b.item.chatPendingSince?.getTime() ?? 0) - (a.item.chatPendingSince?.getTime() ?? 0))
   const pct = (a: number, b: number) => (b ? `${a} van ${b}` : 'nog niets gepland')
   const cijfers: Cijfer[] = [
     { label: 'Algemene pagina’s goedgekeurd', waarde: pct(v.algemeen.klaar, v.algemeen.noemer), hint: `${v.algemeen.concept} concept · ${v.algemeen.in_review} in review · ${v.algemeen.gepubliceerd} gepubliceerd · ${v.algemeen.gepland} nog niet gestart` },
     { label: 'Branchevarianten goedgekeurd', waarde: pct(v.varianten.klaar, v.varianten.noemer), hint: `alleen geplande combinaties · ${v.varianten.concept} concept · ${v.varianten.in_review} in review · ${v.varianten.gepubliceerd} gepubliceerd` },
     { label: 'Branchehubs goedgekeurd', waarde: pct(v.hubs.klaar, v.hubs.noemer), hint: `${v.hubs.concept} concept · ${v.hubs.in_review} in review` },
+    { label: 'Uit de chat', waarde: String(uitChat.length), toon: uitChat.length ? 'let-op' : 'normaal', hint: 'wacht op akkoord' },
     { label: 'Herbeoordeling nodig', waarde: String(v.algemeen.herbeoordeling + v.varianten.herbeoordeling + v.hubs.herbeoordeling), toon: v.varianten.herbeoordeling ? 'let-op' : 'normaal', hint: `${v.uitgesteld} uitgesteld · ${v.nietRelevant} niet relevant, apart geteld` },
   ]
 
@@ -52,16 +55,31 @@ export default async function WebsiteOverzicht() {
         </p>
       )}
       <div className="grid gap-6 lg:grid-cols-2">
+        {uitChat.length > 0 && (
+          <section className="rounded-xl bg-white p-6 shadow-sm lg:col-span-2">
+            <h2 className="mb-1 text-base">Uit de chat ({uitChat.length})</h2>
+            <p className="mb-3 text-xs text-gray-500">Via de chat in de code van de site gewijzigd of nieuw. Het staat hier als concept; de goedgekeurde versie blijft live tot de eigenaar of een beheerder akkoord geeft.</p>
+            <ul className="space-y-1 text-sm">
+              {uitChat.slice(0, 10).map((r) => (
+                <li key={r.item.id} className="flex flex-wrap justify-between gap-x-4">
+                  <Link href={`/beheer/marketing/website/content/${r.item.id}`} className="text-jr-link">{r.item.title}</Link>
+                  <span className="flex gap-3"><span className="text-xs text-gray-500">{SOORT_NAAM[r.soort]} · {r.eigenaar ?? 'geen eigenaar'}</span><ChatMarkering sinds={r.item.chatPendingSince} /></span>
+                </li>
+              ))}
+            </ul>
+            {uitChat.length > 10 && <p className="mt-2 text-sm"><Link href="/beheer/marketing/website/content?chat=ja" className="text-jr-link">Alles uit de chat ({uitChat.length})</Link></p>}
+          </section>
+        )}
         <section className="rounded-xl bg-white p-6 shadow-sm">
           <h2 className="mb-1 text-base">Mijn stapel</h2>
-          <p className="mb-3 text-xs text-gray-500">Waar jij eigenaar van bent en wat nog jouw akkoord of werk vraagt: concepten, wat in review staat en verouderde vertalingen.</p>
+          <p className="mb-3 text-xs text-gray-500">Waar jij eigenaar van bent en wat nog jouw akkoord of werk vraagt: concepten, wat in review staat, wat uit de chat komt (oranje) en verouderde vertalingen.</p>
           {mijnStapel.length === 0 ? <p className="text-sm text-gray-600">Niets op je stapel.</p> : (
             <>
               <ul className="space-y-1 text-sm">
                 {mijnStapel.slice(0, 8).map((r) => (
                   <li key={r.item.id} className="flex justify-between gap-4">
                     <Link href={`/beheer/marketing/website/content/${r.item.id}`} className="text-jr-link">{r.item.title}</Link>
-                    <span className="shrink-0 text-xs text-gray-500">{SOORT_NAAM[r.soort]} · {r.taal}{r.verouderd ? ' · verouderd' : ` · ${WORKFLOW_NAAM[r.item.workflowStatus].toLowerCase()}`}</span>
+                    <span className="flex shrink-0 gap-2 text-xs text-gray-500">{r.item.chatRevisionId && <ChatMarkering sinds={r.item.chatPendingSince} kort />}{SOORT_NAAM[r.soort]} · {r.taal}{r.verouderd ? ' · verouderd' : ` · ${WORKFLOW_NAAM[r.item.workflowStatus].toLowerCase()}`}</span>
                   </li>
                 ))}
               </ul>

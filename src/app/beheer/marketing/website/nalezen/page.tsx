@@ -2,13 +2,14 @@ import Link from 'next/link'
 import { AppShell } from '@/components/AppShell'
 import { PaginaKop, type Cijfer } from '@/components/PaginaKop'
 import { ActionForm } from '@/components/ActionForm'
-import { WebsiteTabs } from '@/components/marketing/WebsiteKop'
+import { ChatMarkering, WebsiteTabs } from '@/components/marketing/WebsiteKop'
 import { SelecteerAlles } from '@/components/marketing/SelecteerAlles'
 import { marketingGebruiker } from '@/lib/marketing/toegang'
 import { magMarketing } from '@/lib/marketing/registers'
 import { lijstWebsitePaginas, logboek } from '@/lib/marketing/nalezen'
 import { MAX_PRAKTIJK, REVIEW_STATUSSEN, STATUS_NAAM, ZONDER_ONDERDEEL, filterPaginas, siteLink, telStand, type ReviewStatus } from '@/lib/marketing/nalezen-regels'
 import { contentAkkoord } from '@/lib/publiek/content'
+import { uitDeChat } from '@/lib/marketing/sync'
 import { formatDate } from '@/lib/dates'
 import { paginaBijwerkenActie, paginasOphalenActie, praktijkActie, selectieStatusActie } from '../../../nalezen-actions'
 
@@ -43,7 +44,9 @@ export default async function Nalezen({ searchParams }: { searchParams: Promise<
   const user = await marketingGebruiker()
   const sp = await searchParams
   const magAkkoord = magMarketing(user.role, 'beoordelen')
-  const [rijen, uitContent] = await Promise.all([lijstWebsitePaginas(), contentAkkoord()])
+  const [rijen, uitContent, chat] = await Promise.all([lijstWebsitePaginas(), contentAkkoord(), uitDeChat()])
+  // Uit de chat: een pagina waarvan de nieuwe tekst in Content op akkoord wacht.
+  const chatOpPad = new Map(chat.filter((c) => c.pad).map((c) => [c.pad!, c]))
   // Nalezen gaat op in de goedkeuring: een goedgekeurde nl-versie in Content telt op de site als akkoord.
   const viaContent = new Map(uitContent.map((c) => [c.pad, c]))
   const stand = telStand(rijen)
@@ -197,6 +200,9 @@ export default async function Nalezen({ searchParams }: { searchParams: Promise<
                         <span className="text-xs text-gray-500">{r.path}</span>
                       )}
                       {r.removedAt && <div className="text-xs text-[#94590A]">Niet meer op de site sinds {formatDate(r.removedAt)}</div>}
+                      {chatOpPad.has(r.path) && (
+                        <div><Link href={`/beheer/marketing/website/content/${chatOpPad.get(r.path)!.id}`} aria-label={`${r.title}: uit de chat, wacht op akkoord in Content`}><ChatMarkering sinds={chatOpPad.get(r.path)!.sinds} /></Link></div>
+                      )}
                       {hist.length > 0 && (
                         <details className="mt-1 text-xs">
                           <summary className="cursor-pointer text-gray-500">Geschiedenis ({hist.length})</summary>

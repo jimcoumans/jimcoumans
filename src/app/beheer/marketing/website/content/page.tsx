@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { AppShell } from '@/components/AppShell'
 import { PaginaKop } from '@/components/PaginaKop'
 import { ActionForm, Field, Select } from '@/components/ActionForm'
-import { WebsiteTabs, StatusLabel } from '@/components/marketing/WebsiteKop'
+import { ChatMarkering, WebsiteTabs, StatusLabel } from '@/components/marketing/WebsiteKop'
 import { marketingGebruiker } from '@/lib/marketing/toegang'
 import { alleContent, celStatus, filterContent, type Filters } from '@/lib/marketing/content'
 import { lijstBranches, lijstOnderwerpen } from '@/lib/marketing/registers'
@@ -23,7 +23,7 @@ export default async function ContentLijst({ searchParams }: { searchParams: Pro
   const user = await marketingGebruiker()
   const sp = await searchParams
   const [rijen, onderwerpen, branches] = await Promise.all([alleContent({ ookGearchiveerd: sp.workflow === 'archived' }), lijstOnderwerpen(), lijstBranches()])
-  const f: Filters = { soort: sp.soort, taal: sp.taal, verouderd: sp.verouderd, industryId: sp.branche, subjectId: sp.onderwerp, ownerId: sp.eigenaar === 'mij' ? user.id : sp.eigenaar, workflow: sp.workflow, publicatie: sp.publicatie, volledig: sp.volledig === 'ja' || sp.volledig === 'nee' ? sp.volledig : undefined, q: sp.q }
+  const f: Filters = { chat: sp.chat, soort: sp.soort, taal: sp.taal, verouderd: sp.verouderd, industryId: sp.branche, subjectId: sp.onderwerp, ownerId: sp.eigenaar === 'mij' ? user.id : sp.eigenaar, workflow: sp.workflow, publicatie: sp.publicatie, volledig: sp.volledig === 'ja' || sp.volledig === 'nee' ? sp.volledig : undefined, q: sp.q }
   let lijst = filterContent(rijen, f)
   if (sp.sort === 'titel') lijst = [...lijst].sort((a, b) => a.item.title.localeCompare(b.item.title))
   const pagina = Math.max(1, Number(sp.pagina) || 1)
@@ -53,6 +53,7 @@ export default async function ContentLijst({ searchParams }: { searchParams: Pro
         {sel('soort', 'Soort', Object.entries(SOORT_NAAM))}
         {sel('taal', 'Taal', TALEN.map((t) => [t, TAAL_NAAM[t]]))}
         {sel('verouderd', 'Vertaling', [['ja', 'Verouderd: nl is daarna gewijzigd']])}
+        {sel('chat', 'Herkomst', [['ja', 'Uit de chat: wacht op akkoord']])}
         {sel('branche', 'Branche', branches.map((b) => [b.id, b.name]))}
         {sel('onderwerp', 'Dienst, pakket of doelstelling', onderwerpen.map((o) => [o.id, `${ONDERWERP_NAAM[o.type]}: ${o.name}`]))}
         {sel('eigenaar', 'Eigenaar', [['mij', 'Mijn stapel'], ...eigenaren])}
@@ -78,7 +79,7 @@ export default async function ContentLijst({ searchParams }: { searchParams: Pro
             <tbody>
               {zichtbaar.map((r) => (
                 <tr key={r.item.id} className="border-t border-gray-100 align-top">
-                  <td className="py-2 pr-3"><Link href={`/beheer/marketing/website/content/${r.item.id}`} className="text-jr-link">{r.item.title}</Link>{r.item.demo && <span className="ml-2 text-xs text-gray-400">demo</span>}{r.item.path && <span className="block text-xs text-gray-500">{r.item.path}</span>}</td>
+                  <td className="py-2 pr-3"><Link href={`/beheer/marketing/website/content/${r.item.id}`} className="text-jr-link">{r.item.title}</Link>{r.item.demo && <span className="ml-2 text-xs text-gray-400">demo</span>}{r.item.path && <span className="block text-xs text-gray-500">{r.item.path}</span>}{r.item.chatRevisionId && <span className="block"><ChatMarkering sinds={r.item.chatPendingSince} /></span>}</td>
                   <td className="py-2 pr-3 text-gray-600">{r.taal}{r.verouderd && <span className="block text-xs text-[#94590A]">verouderd</span>}</td>
                   <td className="py-2 pr-3 text-gray-600">{SOORT_NAAM[r.soort]}{r.onderwerp || r.branche ? ` · ${[r.onderwerp, r.branche].filter(Boolean).join(' × ')}` : ''}</td>
                   <td className="py-2 pr-3">{r.item.workflowStatus === 'archived' ? 'Gearchiveerd' : <StatusLabel status={celStatus(r.item, null)} />}</td>

@@ -25,6 +25,8 @@ import {
 import { seinWebsite } from '../publiek/website'
 import { MarketingFout, magMarketing, type OnderwerpType } from './registers'
 import { soortVan, standaardModus, toegestaneModi, veldenVan, type Paginasoort, type Veld } from './velden'
+import { chatInEditor, pasChatToe } from './chat'
+import { waardenUitSnapshot } from './sync-regels'
 import { VeldwaardeFout, isLeegOpgeslagen, isVerouderd, naarOpslag, normaliseerContentPad, type ContentKind, type Taal } from './contentmodel'
 
 /* -------------------------------------------------------------------------
@@ -399,12 +401,16 @@ export async function keurGoed(id: string, user: { id: string; role: Rol }, note
   const d = await haalContent(id)
   if (!d) throw new MarketingFout('Onbekende content.')
   if (!magAkkoord(user, d.item, d.nlBron)) throw new MarketingFout('Akkoord geeft de eigenaar van dit item of een beheerder.')
-  if (d.item.workflowStatus !== 'in_review') throw new MarketingFout('Goedkeuren kan alleen vanuit review.')
+  // Een chatconcept dat in de editor staat, wacht op akkoord: dat mag rechtstreeks vanuit concept.
+  const chat = await chatInEditor(db, d.item)
+  if (d.item.workflowStatus !== 'in_review' && !(d.item.workflowStatus === 'draft' && chat)) throw new MarketingFout('Goedkeuren kan alleen vanuit review, of bij een chatconcept dat op akkoord wacht.')
   const v = valideer(d)
   if (v.fouten.length) throw new MarketingFout(v.fouten.join(' '))
   await db.transaction(async (tx) => {
-    const r = await legVast(tx, d, 'approved', user.id, note)
-    await tx.update(marketingContentItems).set({ workflowStatus: 'approved', approvedRevisionId: r.id, needsReview: false, updatedAt: new Date() }).where(eq(marketingContentItems.id, id))
+    // Akkoord op het chatconcept: titel, pad en relaties uit de chat gaan nu pas mee.
+    const dd = chat && d.taal === 'nl' ? (await pasChatToe(tx, id, chat), { ...d, item: { ...d.item, title: chat.titel?.trim() || d.item.title, path: chat.pad?.trim() || d.item.path } }) : d
+    const r = await legVast(tx, dd, 'approved', user.id, note)
+    await tx.update(marketingContentItems).set({ workflowStatus: 'approved', approvedRevisionId: r.id, needsReview: false, chatRevisionId: null, chatPendingSince: null, updatedAt: new Date() }).where(eq(marketingContentItems.id, id))
   })
   // Een goedgekeurde nl-versie met een pad telt als nagelezen: ook die lijst opnieuw.
   await seinWebsite(['content', 'nagelezen'])
@@ -414,11 +420,38 @@ export async function stuurTerug(id: string, user: { id: string; role: Rol }, no
   eis(user.role, 'bewerken')
   if (!note.trim()) throw new MarketingFout('Schrijf erbij waarom het terug gaat.')
   const [item] = await db.select().from(marketingContentItems).where(eq(marketingContentItems.id, id)).limit(1)
-  if (!item || item.workflowStatus !== 'in_review') throw new MarketingFout('Terugsturen kan alleen vanuit review.')
+  if (!item || !(item.workflowStatus === 'in_review' || (item.workflowStatus === 'draft' && item.chatRevisionId))) throw new MarketingFout('Terugsturen kan alleen vanuit review, of bij een chatconcept dat op akkoord wacht.')
   const [nlBron] = item.translationOfId ? await db.select().from(marketingContentItems).where(eq(marketingContentItems.id, item.translationOfId)).limit(1) : [null]
   if (!magAkkoord(user, item, nlBron)) throw new MarketingFout('Terugsturen doet de eigenaar van dit item of een beheerder.')
   await db.transaction(async (tx) => {
     await tx.insert(marketingContentComments).values({ contentItemId: id, body: note.trim(), authorId: user.id })
+    await tx.update(marketingContentItems).set({ workflowStatus: 'draft', chatRevisionId: null, chatPendingSince: null, updatedAt: new Date() }).where(eq(marketingContentItems.id, id))
+  })
+}
+
+/**
+ * Staat een chatconcept naast het concept van een mens, dan kan die mens
+ * het overnemen in de editor. Zijn eigen tekst gaat dan weg (hij staat nog
+ * wel in de revisies als hij hem had aangeboden). Daarna geeft de eigenaar
+ * of een beheerder akkoord zoals altijd.
+ */
+export async function neemChatconceptOver(id: string, user: { id: string; role: Rol }) {
+  eis(user.role, 'bewerken')
+  const d = await haalContent(id)
+  if (!d) throw new MarketingFout('Onbekende content.')
+  if (d.item.workflowStatus === 'archived') throw new MarketingFout('Gearchiveerde content bewerk je niet meer.')
+  if (!d.item.chatRevisionId) throw new MarketingFout('Er wacht geen chatconcept op dit item.')
+  const [rev] = await db.select({ snapshot: marketingContentRevisions.snapshot }).from(marketingContentRevisions).where(eq(marketingContentRevisions.id, d.item.chatRevisionId)).limit(1)
+  if (!rev) throw new MarketingFout('Het chatconcept is niet gevonden.')
+  const waarden = waardenUitSnapshot(rev.snapshot as Parameters<typeof waardenUitSnapshot>[0])
+  await db.transaction(async (tx) => {
+    for (const vs of d.velden) {
+      const waarde = waarden.get(vs.veld.sleutel) ?? ''
+      await tx
+        .insert(marketingContentBlocks)
+        .values({ contentItemId: id, fieldKey: vs.veld.sleutel, value: waarde || null, mode: vs.modus, updatedBy: user.id })
+        .onConflictDoUpdate({ target: [marketingContentBlocks.contentItemId, marketingContentBlocks.fieldKey], set: { value: waarde || null, updatedBy: user.id, updatedAt: new Date() } })
+    }
     await tx.update(marketingContentItems).set({ workflowStatus: 'draft', updatedAt: new Date() }).where(eq(marketingContentItems.id, id))
   })
 }
@@ -559,6 +592,8 @@ export async function alleContent(opts: { ookGearchiveerd?: boolean } = {}): Pro
 }
 
 export type Filters = {
+  /** 'ja': alleen wat uit de chat komt en op akkoord wacht. */
+  chat?: string
   soort?: string
   taal?: string
   /** 'ja': alleen vertalingen op een oudere nl-versie. */
@@ -576,6 +611,7 @@ export function filterContent(rijen: ContentRij[], f: Filters): ContentRij[] {
   const q = f.q?.trim().toLowerCase()
   return rijen.filter(
     (r) =>
+      (f.chat !== 'ja' || !!r.item.chatRevisionId) &&
       (!f.soort || r.soort === f.soort) &&
       (!f.taal || r.taal === f.taal) &&
       (f.verouderd !== 'ja' || r.verouderd) &&
