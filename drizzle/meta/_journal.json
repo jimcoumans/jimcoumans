@@ -533,6 +533,13 @@
       "when": 1796169310728,
       "tag": "0075_contentmodel",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1796214577856,
+      "tag": "0076_sync_uit_chat",
+      "breakpoints": true
     }
   ]
 }

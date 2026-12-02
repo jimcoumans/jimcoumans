@@ -2,7 +2,8 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
 import { ActionForm, Field, Select, TextArea } from '@/components/ActionForm'
-import { WebsiteTabs, StatusLabel } from '@/components/marketing/WebsiteKop'
+import { ChatMarkering, WebsiteTabs, StatusLabel } from '@/components/marketing/WebsiteKop'
+import { chatConcept } from '@/lib/marketing/chat'
 import { marketingGebruiker } from '@/lib/marketing/toegang'
 import { bewijsVoor, celStatus, haalContent, magAkkoord, opmerkingenEnRevisies, valideer, voortgang, type VeldStaat } from '@/lib/marketing/content'
 import { TAAL_NAAM, VERTAALTALEN, voorEditor } from '@/lib/marketing/contentmodel'
@@ -71,15 +72,18 @@ export default async function ContentEditor({ params }: { params: Promise<{ id: 
   const beoordelen = magMarketing(user.role, 'beoordelen')
   // Akkoord: de eigenaar (specialist) voor zijn eigen item, of een beheerder.
   const akkoord = magAkkoord(user, d.item, d.nlBron)
-  const [{ opmerkingen, revisies }, onderwerpen, branches, klanten, collega, v] = await Promise.all([
+  const [{ opmerkingen, revisies }, onderwerpen, branches, klanten, collega, v, chat] = await Promise.all([
     opmerkingenEnRevisies(id),
     lijstOnderwerpen(),
     lijstBranches(),
     lijstKlanten(),
     lijstOpstellers(),
     voortgang(),
+    chatConcept(id),
   ])
   const val = valideer(d)
+  // Een chatconcept in de editor mag rechtstreeks akkoord krijgen of terug; een chatconcept naast een mensenconcept eerst overnemen.
+  const chatAkkoord = !!chat && !chat.naast && d.item.workflowStatus === 'draft' && akkoord
   const isPagina = d.item.contentKind === 'page'
   const bewijs = isPagina ? await bewijsVoor({ subjectId: d.item.subjectId, industryId: d.item.industryId }) : []
   const toonEngine = d.onderwerp?.type === 'engine' || d.onderwerp?.type === 'package'
@@ -124,6 +128,37 @@ export default async function ContentEditor({ params }: { params: Promise<{ id: 
           <p>Verouderd: de Nederlandse versie is na deze vertaling opnieuw goedgekeurd. Werk de tekst bij en zet hem daarna op de huidige nl-versie.</p>
           {!archief && <div className="mt-2">{stap('basis', 'Gebaseerd op de huidige nl-versie', { klasse: 'border border-gray-300 text-gray-700 bg-white' })}</div>}
         </div>
+      )}
+      {chat && !archief && (
+        <section className="mb-4 rounded-xl border border-jr-orange bg-[#FFF6E5] p-4 text-sm" aria-labelledby="chat-kop">
+          <h2 id="chat-kop" className="mb-1 flex flex-wrap items-center gap-3 text-base"><ChatMarkering sinds={chat.sinds} /></h2>
+          <p className="mb-3 text-[#7A4A00]">
+            Deze tekst is via de chat in de code van de site {chat.heeftGoedgekeurd ? 'gewijzigd' : 'gezet'}. {chat.heeftGoedgekeurd ? 'De goedgekeurde versie blijft live tot iemand akkoord geeft.' : 'Er is nog geen goedgekeurde versie; zonder akkoord staat dit niet op de site.'}
+            {chat.naast ? ' Er stond al een concept van een mens open: dat is niet overschreven. Het chatconcept staat ernaast; neem het over of laat het liggen.' : ' Akkoord zet het live; terugsturen haalt de markering weg.'}
+          </p>
+          <div className="overflow-x-auto rounded-lg bg-white">
+            <table className="w-full min-w-[560px] text-sm">
+              <caption className="sr-only">Verschil per veld tussen de goedgekeurde versie en het chatconcept</caption>
+              <thead><tr className="text-left text-xs text-gray-500"><th className="px-3 py-2 font-normal">Veld</th><th className="px-3 py-2 font-normal">{chat.heeftGoedgekeurd ? 'Goedgekeurd (live)' : 'Goedgekeurd'}</th><th className="px-3 py-2 font-normal">Uit de chat</th></tr></thead>
+              <tbody>
+                {chat.verschil.map((r) => (
+                  <tr key={r.sleutel} className={`border-t border-gray-100 align-top ${r.gewijzigd ? 'bg-[#FFF6E5]' : ''}`}>
+                    <td className="px-3 py-2 text-gray-700">{r.label}{r.gewijzigd && <span className="block text-xs font-medium text-[#94590A]">gewijzigd</span>}</td>
+                    <td className="whitespace-pre-wrap px-3 py-2 text-gray-600">{r.oud || <span className="text-gray-400">leeg</span>}</td>
+                    <td className={`whitespace-pre-wrap px-3 py-2 ${r.gewijzigd ? 'text-gray-900' : 'text-gray-600'}`}>{r.nieuw || <span className="text-gray-400">leeg</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {chat.verschil.every((r) => !r.gewijzigd) && <p className="mt-2 text-xs text-gray-600">Geen verschil met de goedgekeurde versie.</p>}
+          <div className="mt-3 flex flex-wrap gap-3">
+            {chat.naast && stap('chat-overnemen', 'Chatconcept overnemen in de editor', { klasse: 'border border-gray-300 text-gray-700 bg-white' })}
+            {chatAkkoord && stap('goedkeuren', 'Akkoord', { note: true })}
+            {chatAkkoord && stap('terugsturen', 'Terugsturen', { note: true, klasse: 'border border-gray-300 text-gray-700 bg-white' })}
+            {!akkoord && <p className="text-xs text-gray-600">Akkoord geeft de eigenaar of een beheerder.</p>}
+          </div>
+        </section>
       )}
       {d.item.needsReview && <p className="mb-4 rounded-xl bg-[#FDECEC] p-4 text-sm text-[#B42318]">Herbeoordeling nodig: een veld dat deze variant overneemt, is in de algemene bron gewijzigd. De gepubliceerde tekst is niet aangepast.</p>}
       {val.fouten.length > 0 && !archief && (

@@ -516,6 +516,10 @@ export function describeDbError(error: unknown): string | null {
       return 'Die relatie bestaat al.'
     case 'marketing_content_relation_kind':
       return 'Een relatie is een dienst, branche, tool, teamlid of case.'
+    case 'marketing_content_revision_origin':
+      return 'Een versie komt van een mens, uit de chat of uit de import.'
+    case 'website_sync_runs_trigger':
+      return 'Een sync start na een deploy, elk uur, met de knop of met de hand.'
     case 'marketing_content_relation_ref_not_empty':
       return 'Een relatie zonder doel kan niet.'
     case 'marketing_content_blocks_field_idx':

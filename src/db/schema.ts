@@ -5032,6 +5032,16 @@ export const marketingContentItems = pgTable(
     sourceRevisionId: uuid('source_revision_id'),
     /** Het adres op jamesrobinson.nl, altijd het Nederlandse (zonder /li, /de of /en). */
     path: text('path'),
+    /**
+     * Uit de chat: de nieuwste conceptrevisie die de sync met de site maakte
+     * en die nog op akkoord wacht (de oranje markering). Akkoord of
+     * terugsturen maakt hem leeg.
+     */
+    chatRevisionId: uuid('chat_revision_id'),
+    chatPendingSince: timestamp('chat_pending_since', { withTimezone: true }),
+    /** De hash die de site bij de laatste sync voor dit item gaf, en wanneer. */
+    syncHash: text('sync_hash'),
+    syncedAt: timestamp('synced_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -5165,9 +5175,14 @@ export const marketingContentRevisions = pgTable(
     sourceRevisionId: uuid('source_revision_id'),
     authorId: uuid('author_id').references(() => users.id, { onDelete: 'set null' }),
     changeNote: text('change_note'),
+    /** Wie de versie maakte: een mens in het portaal, de chat (via de sync met de site) of de import. */
+    origin: text('origin').notNull().default('mens'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('marketing_content_revisions_item_idx').on(t.contentItemId, t.createdAt)],
+  (t) => [
+    index('marketing_content_revisions_item_idx').on(t.contentItemId, t.createdAt),
+    check('marketing_content_revision_origin', sql`${t.origin} IN ('mens', 'chat', 'import')`),
+  ],
 )
 
 export const marketingContentComments = pgTable(
@@ -5230,6 +5245,36 @@ export const marketingContentRelations = pgTable(
     index('marketing_content_relations_target_idx').on(t.targetItemId),
     check('marketing_content_relation_kind', sql`${t.relation} IN ('diensten', 'branches', 'tools', 'teamleden', 'cases')`),
     check('marketing_content_relation_ref_not_empty', sql`length(trim(${t.targetRef})) > 0`),
+  ],
+)
+
+/**
+ * Elke sync van de site naar het portaal: wanneer, waardoor, welke versie
+ * van de site, en wat hij deed. Alleen ter controle; de sync zelf leest
+ * hier niets uit.
+ */
+export const websiteSyncRuns = pgTable(
+  'website_sync_runs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    trigger: text('trigger').notNull(),
+    version: text('version'),
+    ok: boolean('ok').notNull().default(true),
+    created: integer('created').notNull().default(0),
+    changed: integer('changed').notNull().default(0),
+    alongside: integer('alongside').notNull().default(0),
+    unchanged: integer('unchanged').notNull().default(0),
+    firstHash: integer('first_hash').notNull().default(0),
+    skipped: integer('skipped').notNull().default(0),
+    errors: integer('errors').notNull().default(0),
+    /** Korte meldingen per item (fouten, overgeslagen, naast een mensenconcept). */
+    messages: jsonb('messages').notNull().default([]),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+  },
+  (t) => [
+    index('website_sync_runs_started_idx').on(t.startedAt),
+    check('website_sync_runs_trigger', sql`${t.trigger} IN ('deploy', 'cron', 'knop', 'handmatig')`),
   ],
 )
 
