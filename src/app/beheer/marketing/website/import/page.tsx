@@ -6,8 +6,8 @@ import { ImportFormulier } from '@/components/marketing/ImportFormulier'
 import { marketingGebruiker } from '@/lib/marketing/toegang'
 import { magMarketing } from '@/lib/marketing/registers'
 import { ActionForm } from '@/components/ActionForm'
-import { laatsteRuns } from '@/lib/marketing/sync'
-import { importActie, syncActie } from '../../../marketing-actions'
+import { bekijkHerstelEersteSync, laatsteRuns } from '@/lib/marketing/sync'
+import { herstelEersteSyncActie, importActie, syncActie } from '../../../marketing-actions'
 
 /**
  * De eenmalige import van de inhoud die nu nog in de code van de website
@@ -17,7 +17,7 @@ import { importActie, syncActie } from '../../../marketing-actions'
 export default async function ContentImport() {
   const user = await marketingGebruiker()
   if (!magMarketing(user.role, 'beheren')) redirect('/beheer/marketing/website/content')
-  const runs = await laatsteRuns(10)
+  const [runs, herstel] = await Promise.all([laatsteRuns(10), bekijkHerstelEersteSync(user)])
   const tijd = (d: Date) => d.toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Amsterdam' })
   const WAARDOOR = { deploy: 'na een deploy', cron: 'elk uur', knop: 'de knop', handmatig: 'handmatig' } as Record<string, string>
   return (
@@ -32,9 +32,28 @@ export default async function ContentImport() {
         <p className="mb-4 text-xs text-gray-500">
           Wat via de chat in de code van de site verandert, komt hier als concept binnen met een oranje markering: na elke deploy van de site, elk uur, of nu met deze knop. Nooit goedgekeurd, nooit overschreven: een concept dat iemand open heeft, blijft staan en het chatconcept komt ernaast.
         </p>
+        <p className="mb-4 text-xs text-gray-500">
+          De eerste sync van een soort is de import: kent de sync een soort nog niet, dan komen de items als import binnen, zonder oranje markering. Pas daarna is een nieuw item uit de chat.
+        </p>
         <ActionForm action={syncActie} submitLabel="Nu synchroniseren" geluktTekst="Gesynchroniseerd." resetOnSuccess={false} bevestig={false}>
           <span className="sr-only">Haalt de content van de site op en zet wijzigingen als concept klaar</span>
         </ActionForm>
+        {herstel.aantal > 0 && (
+          <div className="mt-6 rounded-lg border border-gray-200 p-4">
+            <h3 className="mb-1 text-sm font-medium">Markering wissen voor de eerste sync</h3>
+            <p className="mb-2 text-xs text-gray-600">
+              {herstel.aantal} item(s) kwamen binnen bij de eerste sync van hun soort en staan als uit de chat
+              {herstel.markeringen < herstel.aantal ? ` (${herstel.markeringen} nog met de oranje markering; bij de rest kwam daarna een echte wijziging uit de chat, die markering blijft)` : ''}.
+              Dit haalt bij die items de oranje markering weg en zet de herkomst van hun eerste versie op import. Inhoud, status en goedkeuring blijven zoals ze zijn; er wordt niets verwijderd.
+            </p>
+            <ul className="mb-3 text-xs text-gray-600">
+              {herstel.perSoort.map((p) => (<li key={p.soort}><span className="tabular">{p.aantal}</span> × {p.soort}</li>))}
+            </ul>
+            <ActionForm action={herstelEersteSyncActie} submitLabel="Markering wissen voor de eerste sync" geluktTekst="Markering gewist." resetOnSuccess={false} bevestig>
+              <input type="hidden" name="verwacht" value={herstel.aantal} />
+            </ActionForm>
+          </div>
+        )}
         <h3 className="mb-2 mt-6 text-sm font-medium">Laatste runs</h3>
         {runs.length === 0 ? <p className="text-sm text-gray-600">Nog geen sync gedraaid.</p> : (
           <div className="overflow-x-auto">

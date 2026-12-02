@@ -45,11 +45,28 @@ export function leesExport(ruw: unknown): SiteExport {
 
 export type BestaandItem = { id: string; soort: string; slug: string; workflowStatus: string; syncHash: string | null }
 export type SyncActie = 'nieuw' | 'ongewijzigd' | 'eerste' | 'gewijzigd' | 'overslaan'
-export type SyncStap = { item: ExportItem; actie: SyncActie; bestaand?: BestaandItem; reden?: string }
+/**
+ * `import`: alleen bij 'nieuw'. De eerste kennismaking met deze soort; het
+ * item komt binnen als import, zonder oranje markering.
+ */
+export type SyncStap = { item: ExportItem; actie: SyncActie; bestaand?: BestaandItem; reden?: string; import?: boolean }
+
+/**
+ * De soorten die de sync al kent: er is een nl-item van die soort met een
+ * sync-hash, ook als het gearchiveerd is. Een hash zet alleen de sync, dus
+ * dit is precies "de sync heeft deze soort al eens gezien". Een item dat een
+ * mens met de hand maakte of dat uit de handmatige import komt, telt pas mee
+ * zodra een sync het heeft gezien.
+ */
+export function bekendeSoorten(bestaand: Pick<BestaandItem, 'soort' | 'syncHash'>[]): Set<string> {
+  return new Set(bestaand.filter((b) => b.syncHash).map((b) => b.soort))
+}
 
 /**
  * Per item wat de sync doet:
- * - (soort, slug) bestaat niet: nieuw concept uit de chat;
+ * - (soort, slug) bestaat niet: nieuw concept uit de chat, met de markering.
+ *   Behalve bij de eerste kennismaking met de soort (de sync kent hem nog
+ *   niet, zie bekendeSoorten): dan is het de import, zonder markering;
  * - bestaat zonder opgeslagen hash (uit de handmatige import): alleen de hash
  *   opslaan, anders wordt bij de eerste sync alles oranje;
  * - zelfde hash als de vorige keer: niets;
@@ -62,19 +79,66 @@ export function planSync(items: ExportItem[], bestaand: BestaandItem[]): SyncSta
     const k = `${b.soort}|${b.slug}`
     perSleutel.set(k, [...(perSleutel.get(k) ?? []), b])
   }
+  // Vóór deze run: wat in deze run binnenkomt, maakt een soort pas bij de volgende run bekend.
+  const bekend = bekendeSoorten(bestaand)
   const gezien = new Set<string>()
   return items.map((item) => {
     const k = `${item.soort}|${item.slug}`
     if (gezien.has(k)) return { item, actie: 'overslaan', reden: 'Staat twee keer in de export van de site.' }
     gezien.add(k)
     const kandidaten = perSleutel.get(k) ?? []
-    if (!kandidaten.length) return { item, actie: 'nieuw' }
+    if (!kandidaten.length) return bekend.has(item.soort) ? { item, actie: 'nieuw' } : { item, actie: 'nieuw', import: true }
     const actief = kandidaten.find((b) => b.workflowStatus !== 'archived')
     if (!actief) return { item, actie: 'overslaan', bestaand: kandidaten[0], reden: 'Gearchiveerd in het portaal; de sync haalt het niet terug.' }
     if (!actief.syncHash) return { item, actie: 'eerste', bestaand: actief }
     if (actief.syncHash === item.hash) return { item, actie: 'ongewijzigd', bestaand: actief }
     return { item, actie: 'gewijzigd', bestaand: actief }
   })
+}
+
+/* ------------------------- Herstel eerste sync ------------------------- */
+
+/**
+ * Een nl-item zoals het herstel het bekijkt. `aangemaakt` in microseconden:
+ * alles wat één sync-run aanmaakte, heeft precies dezelfde tijd (de start
+ * van zijn transactie). `eersteRevisie` is de oudste revisie van het item.
+ */
+export type HerstelItem = {
+  id: string
+  soort: string
+  aangemaakt: number
+  heeftHash: boolean
+  chatRevisionId: string | null
+  eersteRevisie: { id: string; origin: string } | null
+}
+export type HerstelStap = { id: string; soort: string; revisieId: string; markeringWeg: boolean }
+
+/**
+ * Herstel voor de sync die al draaide voordat de eerste kennismaking als
+ * import telde: welke items kwamen als "uit de chat" binnen terwijl hun
+ * soort voor de sync nog leeg was?
+ *
+ * Een item telt als het door een sync-run is aangemaakt (zijn oudste revisie
+ * heeft herkomst 'chat'; alleen de sync maakt zo een item) en er vóór die run
+ * geen enkel item van zijn soort was dat de sync al had gezien (met een
+ * sync-hash). Dat is dezelfde regel als bekendeSoorten, achteraf. Bij twijfel
+ * niet: een geïmporteerd item dat pas in die run zijn hash kreeg, telt als
+ * "al gezien", zodat echte chatwijzigingen hun markering houden.
+ *
+ * De markering gaat alleen weg als die nog naar die eerste revisie wijst;
+ * kwam er daarna een echte wijziging uit de chat, dan blijft hij staan.
+ */
+export function planHerstel(items: HerstelItem[]): HerstelStap[] {
+  // Per soort het oudste item dat de sync heeft gezien.
+  const eerstGezien = new Map<string, number>()
+  for (const j of items) if (j.heeftHash && j.aangemaakt < (eerstGezien.get(j.soort) ?? Infinity)) eerstGezien.set(j.soort, j.aangemaakt)
+  const uit: HerstelStap[] = []
+  for (const i of items) {
+    if (i.eersteRevisie?.origin !== 'chat') continue
+    if ((eerstGezien.get(i.soort) ?? Infinity) < i.aangemaakt) continue
+    uit.push({ id: i.id, soort: i.soort, revisieId: i.eersteRevisie.id, markeringWeg: i.chatRevisionId === i.eersteRevisie.id })
+  }
+  return uit
 }
 
 /* ------------------------------ Snapshots ------------------------------ */
@@ -149,11 +213,11 @@ export function verschil(soort: Paginasoort, oud: Snapshot | null, nieuw: Snapsh
 
 /* ------------------------------ Uitslag ------------------------------ */
 
-export type SyncTelling = { nieuw: number; gewijzigd: number; naast: number; ongewijzigd: number; eerste: number; overgeslagen: number; fouten: number }
+export type SyncTelling = { nieuw: number; alsImport: number; gewijzigd: number; naast: number; ongewijzigd: number; eerste: number; overgeslagen: number; fouten: number }
 
 export function vatSamen(t: SyncTelling): string {
   const delen = [
-    `${t.nieuw} nieuw`,
+    t.alsImport ? `${t.nieuw} nieuw (waarvan ${t.alsImport} als import: de eerste sync van hun soort)` : `${t.nieuw} nieuw`,
     `${t.gewijzigd} gewijzigd`,
     t.naast ? `${t.naast} naast een concept van een mens` : '',
     `${t.ongewijzigd} ongewijzigd`,

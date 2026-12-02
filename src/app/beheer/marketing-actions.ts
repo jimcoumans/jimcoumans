@@ -47,7 +47,7 @@ import {
 import { NIEUWE_SOORTEN } from '@/lib/marketing/velden'
 import { isTaal, type ContentKind } from '@/lib/marketing/contentmodel'
 import { bekijkImport, voerImportUit, type ImportUitslag, type ImportVoorvertoning } from '@/lib/marketing/import'
-import { synchroniseerNu } from '@/lib/marketing/sync'
+import { herstelEersteSync, synchroniseerNu } from '@/lib/marketing/sync'
 
 /* -------------------------------------------------------------------------
    Acties van Marketing → Website. Elke actie controleert zelf de rechten:
@@ -330,4 +330,20 @@ export async function syncActie(): Promise<ActionResult> {
     console.error('[marketing] sync mislukt:', error)
     return { ok: false, error: 'De sync is mislukt; er is niets gewijzigd. Kijk in de serverlogs.' }
   }
+}
+
+/**
+ * "Markering wissen voor de eerste sync": bij de items die de eerste sync van
+ * hun soort als chat binnenhaalde, de oranje markering weg en de herkomst op
+ * import. Alleen een beheerder; inhoud en status blijven. `verwacht` is het
+ * aantal uit de voorvertoning: wijkt het af, dan gebeurt er niets.
+ */
+export async function herstelEersteSyncActie(f: FormData): Promise<ActionResult> {
+  const u = await requireStaff()
+  if (!magMarketing(u.role, 'beheren')) return { ok: false, error: 'Alleen een beheerder wist de markering van de eerste sync.' }
+  const verwacht = Number(tekst(f, 'verwacht'))
+  if (!Number.isInteger(verwacht) || verwacht < 0) return { ok: false, error: 'Bekijk eerst hoeveel items het raakt.' }
+  return veilig(async () => {
+    await herstelEersteSync(u, verwacht)
+  })
 }
