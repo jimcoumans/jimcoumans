@@ -20,6 +20,7 @@ import {
   sleutelKlopt,
   voegSamen,
   type AanvraagAanvulling,
+  type AanvraagSoort,
   type AanvraagStart,
   type AanvraagStatus,
 } from './aanvragen-regels'
@@ -37,7 +38,8 @@ type Gebruiker = { id: string; role: string }
 export class SleutelFout extends Error {}
 
 /** Waar de meldingen heen gaan. */
-export function meldAdres(): string {
+function meldAdres(soort: AanvraagSoort): string {
+  if (soort === 'past_het') return 'support@jamesrobinson.nl'
   return process.env.AANVRAAG_MAIL_AAN?.trim() || 'sales@jamesrobinson.nl'
 }
 
@@ -51,9 +53,9 @@ function beheerUrl(): string | null {
  * gewoon door: een aanvraag kwijtraken omdat de mail haperde is erger dan
  * een gemiste mail (de aanvraag staat in het portaal).
  */
-async function meld(m: { onderwerp: string; tekst: string }, antwoordAan: string): Promise<void> {
+async function meld(soort: AanvraagSoort, m: { onderwerp: string; tekst: string }, antwoordAan: string): Promise<void> {
   try {
-    await verstuurMelding({ aan: meldAdres(), antwoordAan, onderwerp: m.onderwerp, tekst: m.tekst })
+    await verstuurMelding({ aan: meldAdres(soort), antwoordAan, onderwerp: m.onderwerp, tekst: m.tekst })
   } catch (fout) {
     console.warn('[aanvraag] melding niet verstuurd:', fout instanceof Error ? fout.message : 'onbekend')
   }
@@ -117,7 +119,7 @@ export async function startAanvraag(start: AanvraagStart, nu = new Date()): Prom
   if (!rij) throw new Error('De aanvraag kon niet worden opgeslagen.')
 
   // De podcast-wachtlijst is alleen een mailadres: geen mail per aanmelding.
-  if (rij.soort !== 'podcast') await meld(mailGestart({ ...rij, antwoorden: {} }, beheerUrl()), rij.email)
+  if (rij.soort !== 'podcast') await meld(rij.soort, mailGestart({ ...rij, antwoorden: {} }, beheerUrl()), rij.email)
   return { id: rij.id, sleutel, hergebruikt: false }
 }
 
@@ -163,7 +165,7 @@ export async function vulAanvraagAan(a: AanvraagAanvulling, nu = new Date()): Pr
         extra = teamRegels(null, null, appUrl(), reden)
       }
     }
-    if (uitslag.na.soort !== 'podcast') await meld(mailAfgerond(uitslag.na, beheerUrl(), extra), uitslag.na.email)
+    if (uitslag.na.soort !== 'podcast') await meld(uitslag.na.soort, mailAfgerond(uitslag.na, beheerUrl(), extra), uitslag.na.email)
   }
   return { afgerond: uitslag.na.afgerond }
 }
