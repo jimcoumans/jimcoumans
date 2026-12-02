@@ -14,13 +14,14 @@ export class AanvraagFout extends Error {}
 /** Te veel nieuwe aanvragen in een uur: een kapot script of een spamgolf. */
 export class TeDrukFout extends AanvraagFout {}
 
-export const AANVRAAG_SOORTEN = ['past_het', 'intelligence', 'podcast'] as const
+export const AANVRAAG_SOORTEN = ['past_het', 'intelligence', 'podcast', 'productsheet'] as const
 export type AanvraagSoort = (typeof AANVRAAG_SOORTEN)[number]
 
 export const SOORT_NAAM: Record<AanvraagSoort, string> = {
   past_het: 'Past het bij ons?',
   intelligence: 'Intelligence',
   podcast: 'Podcast-wachtlijst',
+  productsheet: 'Productsheet',
 }
 
 export const AANVRAAG_STATUSSEN = ['nieuw', 'in_behandeling', 'afgehandeld', 'geen_match'] as const

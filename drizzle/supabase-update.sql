@@ -5296,3 +5296,20 @@ BEGIN
   END IF;
 END $jr_0076_sync_uit_chat$;
 
+-- ---------------------------------------------------------------------------
+-- 0077_aanvraag_productsheet
+-- ---------------------------------------------------------------------------
+
+DO $jr_0077_aanvraag_productsheet$
+BEGIN
+  IF EXISTS (SELECT 1 FROM "drizzle"."__drizzle_migrations" WHERE hash = '0ba4c7f371afcac8640b09827b5b35f6e8ff1bd1254065ad24ea131b5a043969') THEN
+    RAISE NOTICE 'Overgeslagen: 0077_aanvraag_productsheet stond er al.';
+  ELSE
+    ALTER TYPE "public"."website_aanvraag_soort" ADD VALUE 'productsheet';
+
+    INSERT INTO "drizzle"."__drizzle_migrations" ("hash", "created_at")
+    VALUES ('0ba4c7f371afcac8640b09827b5b35f6e8ff1bd1254065ad24ea131b5a043969', 1796216319980);
+    RAISE NOTICE 'Toegepast: 0077_aanvraag_productsheet.';
+  END IF;
+END $jr_0077_aanvraag_productsheet$;
+
