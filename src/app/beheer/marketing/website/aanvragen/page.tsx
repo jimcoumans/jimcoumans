@@ -11,10 +11,11 @@ import {
   AANVRAAG_STATUS_NAAM,
   SOORT_NAAM,
   antwoordTekst,
+  vraagNaam,
   crmGegevens,
   type AanvraagStatus,
 } from '@/lib/marketing/aanvragen-regels'
-import { aanvraagBijwerkenActie, aanvraagDealActie } from '../../../aanvraag-actions'
+import { aanvraagBijwerkenActie, aanvraagDealActie, aanvraagVerwijderActie } from '../../../aanvraag-actions'
 import { stuurPortaaltoegangActie, zetIntelligenceStatusActie } from '../../../intelligence-actions'
 import { INTELLIGENCE_STATUSSEN, INTELLIGENCE_STATUS_NAAM, autoUitnodigen } from '@/lib/marketing/intelligence-regels'
 
@@ -129,7 +130,7 @@ export default async function Aanvragen({ searchParams }: { searchParams: Promis
                           <dl className="mt-1 space-y-1 border-l border-gray-200 pl-3">
                             {antwoorden.map(([k, v]) => (
                               <div key={k}>
-                                <dt className="text-gray-500">{k}</dt>
+                                <dt className="text-gray-500">{vraagNaam(k)}</dt>
                                 <dd className="whitespace-pre-line text-gray-800">{antwoordTekst(v)}</dd>
                               </div>
                             ))}
@@ -201,6 +202,10 @@ export default async function Aanvragen({ searchParams }: { searchParams: Promis
                           <span className="text-gray-500">Bedrijf, contactpersoon en deal in de eerste fase. Wat al bestaat, wordt gekoppeld.</span>
                         </ActionForm>
                       )}
+                      <ActionForm key={`weg-${versie}`} action={aanvraagVerwijderActie} submitLabel="Verwijderen" meldGelukt={false} resetOnSuccess={false} bevestig className="mt-3 grid gap-1" submitClassName="bg-white text-[#C02A22] border border-gray-300 hover:bg-gray-50">
+                        <input type="hidden" name="id" value={a.id} />
+                        <span className="text-gray-500">Bijvoorbeeld een test. Je klikt twee keer; daarna is hij weg.{a.dealId ? ' De deal blijft in de pijplijn staan.' : ''}</span>
+                      </ActionForm>
                     </td>
                   </tr>
                 )

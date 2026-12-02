@@ -224,3 +224,10 @@ test('de praktijk-API: pad, tekst, naam en moment; niets van verwijderde of lege
   ])
   for (const p of lijst) assert.deepEqual(Object.keys(p).sort(), ['door', 'op', 'pad', 'tekst'])
 })
+
+test('vraagNaam: leesbare namen, ook voor "Iets anders" en onbekende sleutels', async () => {
+  const { vraagNaam } = await import('../marketing/aanvragen-regels')
+  assert.equal(vraagNaam('doelen'), 'Wil bereiken')
+  assert.equal(vraagNaam('branche_anders'), 'Branche (anders)')
+  assert.equal(vraagNaam('iets_nieuws'), 'Iets nieuws')
+})
