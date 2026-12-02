@@ -109,6 +109,9 @@ export async function bekijkImport(bestanden: ImportBestand[], user: { id: strin
   return vat(planImport(items, await bestaande()), fouten, await context(items))
 }
 
+/** De notitie bij de eerste revisie van een geïmporteerd item; ook bij de eerste sync van een soort. */
+export const IMPORT_NOTITIE = 'Ingelezen uit de bestanden van de website.'
+
 const IN_DELEN = <T,>(lijst: T[], n = 200): T[][] => Array.from({ length: Math.ceil(lijst.length / n) }, (_, i) => lijst.slice(i * n, i * n + n))
 
 /** De import zelf. Draai je hem twee keer, dan gebeurt de tweede keer niets. */
@@ -125,7 +128,7 @@ export async function voerImportUit(bestanden: ImportBestand[], user: { id: stri
       .where(and(eq(marketingContentItems.language, 'nl'), sql`${marketingContentItems.slug} IS NOT NULL`))
     const plan = planImport(items, al)
     const nieuw = plan.filter((s) => s.actie === 'nieuw').map((s) => s.item)
-    for (const deel of IN_DELEN(nieuw)) await schrijfNieuw(tx, deel, ctx, { authorId: user.id, status, origin: 'import', note: 'Ingelezen uit de bestanden van de website.' })
+    for (const deel of IN_DELEN(nieuw)) await schrijfNieuw(tx, deel, ctx, { authorId: user.id, status, origin: 'import', note: IMPORT_NOTITIE })
     return { plan, ingevoegd: nieuw.length }
   })
   const relatiesGekoppeld = await koppelRelaties()

@@ -5458,7 +5458,7 @@ export type WebsitePageSpelling = typeof websitePageSpelling.$inferSelect
    starten. Hier staat alleen de hash van die sleutel, nooit de sleutel zelf.
    ------------------------------------------------------------------------- */
 
-export const websiteAanvraagSoortEnum = pgEnum('website_aanvraag_soort', ['past_het', 'intelligence', 'podcast'])
+export const websiteAanvraagSoortEnum = pgEnum('website_aanvraag_soort', ['past_het', 'intelligence', 'podcast', 'productsheet'])
 export const websiteAanvraagStatusEnum = pgEnum('website_aanvraag_status', ['nieuw', 'in_behandeling', 'afgehandeld', 'geen_match'])
 
 export const websiteAanvragen = pgTable(

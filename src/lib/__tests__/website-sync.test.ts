@@ -8,7 +8,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { SignJWT } from 'jose'
-import { blokkenGelijk, leesExport, mensconceptOpen, planSync, vatSamen, verschil, type ExportItem } from '../marketing/sync-regels'
+import { bekendeSoorten, blokkenGelijk, leesExport, mensconceptOpen, planHerstel, planSync, vatSamen, verschil, type ExportItem, type HerstelItem } from '../marketing/sync-regels'
 import { controleerSyncToegang, isProductieDeploy } from '../marketing/sync-toegang'
 
 const H1 = 'a'.repeat(64), H2 = 'b'.repeat(64)
@@ -89,7 +89,64 @@ test('verschil: per veld oud en nieuw, gewijzigde velden gemarkeerd', () => {
 })
 
 test('vatSamen noemt alleen wat er is', () => {
-  assert.equal(vatSamen({ nieuw: 1, gewijzigd: 0, naast: 0, ongewijzigd: 3, eerste: 0, overgeslagen: 0, fouten: 0 }), '1 nieuw, 0 gewijzigd, 3 ongewijzigd')
+  assert.equal(vatSamen({ nieuw: 1, alsImport: 0, gewijzigd: 0, naast: 0, ongewijzigd: 3, eerste: 0, overgeslagen: 0, fouten: 0 }), '1 nieuw, 0 gewijzigd, 3 ongewijzigd')
+  assert.match(vatSamen({ nieuw: 5, alsImport: 5, gewijzigd: 0, naast: 0, ongewijzigd: 0, eerste: 0, overgeslagen: 0, fouten: 0 }), /5 nieuw \(waarvan 5 als import/)
+})
+
+/* ------------------------ Eerste kennismaking ------------------------ */
+
+test('bekendeSoorten: alleen soorten met een item dat de sync zag (een hash), ook gearchiveerd', () => {
+  const s = bekendeSoorten([
+    { soort: 'tool', syncHash: H1 },
+    { soort: 'case', syncHash: null },
+    { soort: 'faq', syncHash: H2 },
+  ])
+  assert.deepEqual([...s].sort(), ['faq', 'tool'])
+})
+
+test('planSync: eerste run op een lege soort is de import, zonder markering', () => {
+  const plan = planSync(exp(item('een'), item('twee')), [])
+  assert.deepEqual(plan.map((s) => [s.actie, s.import]), [['nieuw', true], ['nieuw', true]])
+})
+
+test('planSync: een soort met alleen items die de sync nog niet zag (handwerk, handmatige import) is ook eerste kennismaking', () => {
+  const plan = planSync(exp(item('import'), item('nieuw')), [{ id: '1', soort: 'tool', slug: 'import', workflowStatus: 'draft', syncHash: null }])
+  assert.deepEqual(plan.map((s) => [s.actie, s.import ?? false]), [['eerste', false], ['nieuw', true]])
+})
+
+test('planSync: tweede run, een nieuw item in een bekende soort komt uit de chat', () => {
+  const plan = planSync(exp(item('een'), item('drie')), [{ id: '1', soort: 'tool', slug: 'een', workflowStatus: 'draft', syncHash: H1 }])
+  assert.deepEqual(plan.map((s) => [s.actie, s.import ?? false]), [['ongewijzigd', false], ['nieuw', false]])
+  // Een gearchiveerd item met een hash maakt de soort ook bekend.
+  const [s] = planSync(exp(item('vier')), [{ id: '2', soort: 'tool', slug: 'weg', workflowStatus: 'archived', syncHash: H1 }])
+  assert.equal(s!.import, undefined)
+  // Per soort: een andere soort is nog wel nieuw.
+  const [d] = planSync(exp(item('x', H1, { soort: 'dienst', pad: '/diensten/x' })), [{ id: '1', soort: 'tool', slug: 'een', workflowStatus: 'draft', syncHash: H1 }])
+  assert.equal(d!.import, true)
+})
+
+const hi = (id: string, soort: string, aangemaakt: number, o: Partial<HerstelItem> = {}): HerstelItem => ({
+  id, soort, aangemaakt, heeftHash: true, chatRevisionId: `r-${id}`, eersteRevisie: { id: `r-${id}`, origin: 'chat' }, ...o,
+})
+
+test('planHerstel: alleen items uit de run waarin hun soort voor het eerst binnenkwam', () => {
+  const plan = planHerstel([
+    // Soort tool: run 1 (t=100) op een lege soort, run 2 (t=200) een echt nieuw item.
+    hi('t1', 'tool', 100),
+    hi('t2', 'tool', 100, { chatRevisionId: 'r-later' }), // daarna nog een echte chatwijziging
+    hi('t3', 'tool', 200),
+    // Een handgemaakt item zonder hash van vóór run 1 telt niet mee.
+    hi('t0', 'tool', 50, { heeftHash: false, chatRevisionId: null, eersteRevisie: { id: 'r-t0', origin: 'mens' } }),
+    // Soort case: er was al een item dat de sync zag; het nieuwe item blijft uit de chat.
+    hi('c0', 'case', 10, { chatRevisionId: null, eersteRevisie: { id: 'r-c0', origin: 'import' } }),
+    hi('c1', 'case', 300),
+    // Al hersteld of via de import binnen: niets te doen.
+    hi('f1', 'faq', 100, { chatRevisionId: null, eersteRevisie: { id: 'r-f1', origin: 'import' } }),
+  ])
+  assert.deepEqual(plan, [
+    { id: 't1', soort: 'tool', revisieId: 'r-t1', markeringWeg: true },
+    { id: 't2', soort: 'tool', revisieId: 'r-t2', markeringWeg: false },
+  ])
 })
 
 /* ------------------------------ Toegang ------------------------------ */
