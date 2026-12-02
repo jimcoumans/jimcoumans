@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { requireStaff } from '@/lib/auth'
 import { describeDbError } from '@/lib/db-errors'
-import { maakDealVanAanvraag, wijzigAanvraag } from '@/lib/marketing/aanvragen'
+import { maakDealVanAanvraag, verwijderAanvraag, wijzigAanvraag } from '@/lib/marketing/aanvragen'
 import { AanvraagFout, isAanvraagStatus } from '@/lib/marketing/aanvragen-regels'
 import { PijplijnError } from '@/lib/pijplijn'
 import type { ActionResult } from './actions'
@@ -50,4 +50,12 @@ export async function aanvraagDealActie(f: FormData): Promise<ActionResult> {
   return veilig(async () => {
     await maakDealVanAanvraag(tekst(f, 'id'), u)
   }, ['/beheer/pijplijn'])
+}
+
+/** Een aanvraag verwijderen, zoals een test. Het scherm vraagt eerst om een tweede klik. */
+export async function aanvraagVerwijderActie(f: FormData): Promise<ActionResult> {
+  const u = await requireStaff()
+  return veilig(async () => {
+    await verwijderAanvraag(tekst(f, 'id'), u)
+  })
 }

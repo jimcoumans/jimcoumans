@@ -165,6 +165,19 @@ export async function vulAanvraagAan(a: AanvraagAanvulling, nu = new Date()): Pr
         extra = teamRegels(null, null, appUrl(), reden)
       }
     }
+    // "Past het bij ons?" (ook vanaf een toolpagina): wie hem helemaal invult,
+    // is een lead en komt meteen in de pijplijn. Half ingevuld blijft in de
+    // inbox, om na te bellen. Mislukt het, dan staat de knop Maak een deal er nog.
+    if (uitslag.na.soort === 'past_het') {
+      try {
+        const d = await automatischeDeal(uitslag.na.id, nu)
+        if (d) extra = [`In de pijplijn gezet als deal bij ${d.bedrijf}${d.nieuwBedrijf ? ' (nieuw bedrijf)' : ''}.`]
+      } catch (fout) {
+        const reden = fout instanceof Error ? fout.message : 'onbekend'
+        console.error('[aanvraag] automatische deal mislukt:', reden)
+        extra = [`Automatisch een deal maken lukte niet (${reden}). Gebruik de knop Maak een deal bij de aanvraag.`]
+      }
+    }
     if (uitslag.na.soort !== 'podcast') await meld(uitslag.na.soort, mailAfgerond(uitslag.na, beheerUrl(), extra), uitslag.na.email)
   }
   return { afgerond: uitslag.na.afgerond }
@@ -226,7 +239,29 @@ export async function wijzigAanvraag(id: string, wijziging: { status: AanvraagSt
   if (!rij) throw new AanvraagFout('Deze aanvraag bestaat niet meer. Herlaad de lijst.')
 }
 
+/**
+ * Verwijdert een aanvraag, bijvoorbeeld een test. Alleen het team, en in het
+ * scherm pas na een tweede klik. Een deal die er al van gemaakt is, blijft in
+ * de pijplijn staan: die haal je daar weg als dat ook moet.
+ */
+export async function verwijderAanvraag(id: string, door: Gebruiker): Promise<void> {
+  if (!magMarketing(door.role, 'bewerken')) throw new AanvraagFout('Alleen het team kan aanvragen verwijderen.')
+  const [rij] = await db.delete(websiteAanvragen).where(eq(websiteAanvragen.id, id)).returning({ id: websiteAanvragen.id })
+  if (!rij) throw new AanvraagFout('Deze aanvraag bestaat niet meer. Herlaad de lijst.')
+  console.log(`[aanvraag] verwijderd door ${door.id}.`)
+}
+
 /* ------------------------------ Maak een deal ------------------------------ */
+
+/** Een deal zonder eigenaar, voor een afgeronde aanvraag. Niets als er al een deal is. */
+async function automatischeDeal(id: string, nu: Date): Promise<DealUitslag | null> {
+  return db.transaction(async (tx) => {
+    const [a] = await tx.select().from(websiteAanvragen).where(eq(websiteAanvragen.id, id)).for('update').limit(1)
+    if (!a || a.dealId) return null
+    const d = await dealVanAanvraag(tx, a, null, nu)
+    return d.dealId ? { dealId: d.dealId, bedrijf: d.organisatie.name, nieuwBedrijf: d.nieuwBedrijf, nieuwContact: d.nieuwContact } : null
+  })
+}
 
 export type DealUitslag = { dealId: string; bedrijf: string; nieuwBedrijf: boolean; nieuwContact: boolean }
 

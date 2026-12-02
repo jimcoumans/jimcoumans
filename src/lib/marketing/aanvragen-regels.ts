@@ -258,6 +258,20 @@ export function magHergebruiken(
 /* ---------------------------------- Mails ---------------------------------- */
 
 /** Een antwoord als leesbare tekst. */
+/** Leesbare namen voor de vragen van de site; een onbekende sleutel wordt netjes gemaakt. */
+const VRAAG_NAAM: Record<string, string> = {
+  naam: 'Naam', bedrijfsnaam: 'Bedrijf', website: 'Website', doelen: 'Wil bereiken', branche: 'Branche',
+  plaats: 'Gevestigd in', marketing_nu: 'Nu al bezig met', wie_nu: 'Marketing gedaan door', budget: 'Marketingbudget per maand',
+  ambitie: 'Over een jaar', belemmering: 'Wat tegenhoudt', start: 'Wil beginnen', beslisser: 'Beslisser', bron: 'Gevonden via',
+  telefoon: 'Telefoon', concurrenten: 'Concurrenten', tool: 'Tool', richting: 'Richting', doel: 'Doel',
+}
+export function vraagNaam(sleutel: string): string {
+  if (VRAAG_NAAM[sleutel]) return VRAAG_NAAM[sleutel]
+  if (sleutel.endsWith('_anders')) return `${vraagNaam(sleutel.slice(0, -7))} (anders)`
+  const t = sleutel.replace(/_/g, ' ')
+  return t.charAt(0).toUpperCase() + t.slice(1)
+}
+
 export function antwoordTekst(v: unknown): string {
   if (v === null || v === undefined || v === '') return '–'
   if (v === true) return 'ja'
