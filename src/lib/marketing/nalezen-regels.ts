@@ -236,6 +236,16 @@ export function naarAkkoordLijst(
     .sort((a, b) => a.pad.localeCompare(b.pad))
 }
 
+/**
+ * Akkoord uit Nalezen en uit de contentmodule samen, één regel per pad. Het
+ * akkoord uit Nalezen gaat voor; uit de content alleen hele paden (zonder #).
+ */
+export function voegAkkoordSamen(uitNalezen: AkkoordPagina[], uitContent: AkkoordPagina[]): AkkoordPagina[] {
+  const per = new Map(uitNalezen.map((a) => [a.pad, a]))
+  for (const c of uitContent) if (!c.pad.includes('#') && !per.has(c.pad)) per.set(c.pad, { pad: c.pad, door: c.door, op: c.op })
+  return [...per.values()].sort((a, b) => a.pad.localeCompare(b.pad))
+}
+
 /** De link naar de pagina op de site, of null als WEBSITE_URL niet is ingesteld. */
 export function siteLink(basis: string | undefined, pad: string): string | null {
   const b = basis?.trim().replace(/\/+$/, '')

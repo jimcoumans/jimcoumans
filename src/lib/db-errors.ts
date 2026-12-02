@@ -502,6 +502,22 @@ export function describeDbError(error: unknown): string | null {
       return 'Een case, review, FAQ of insight koppel je via de relevantie, niet als primaire context.'
     case 'marketing_content_published_approved':
       return 'Alleen een goedgekeurde versie kan als gepubliceerd worden vastgelegd.'
+    case 'marketing_content_translation_idx':
+      return 'Deze taal bestaat al voor dit item. Open de bestaande vertaling.'
+    case 'marketing_content_kind_slug_idx':
+      return 'Er is al content van deze soort met deze slug. Kies een andere slug of open de bestaande.'
+    case 'marketing_content_language_source':
+      return 'Een vertaling hoort bij een Nederlandse versie; een Nederlandse versie is zelf de bron.'
+    case 'marketing_content_path_format':
+      return 'Het pad moet beginnen met een / en mag geen spaties bevatten.'
+    case 'marketing_content_path_slug':
+      return 'Content met een pad op de site heeft ook een slug nodig.'
+    case 'marketing_content_relations_idx':
+      return 'Die relatie bestaat al.'
+    case 'marketing_content_relation_kind':
+      return 'Een relatie is een dienst, branche, tool, teamlid of case.'
+    case 'marketing_content_relation_ref_not_empty':
+      return 'Een relatie zonder doel kan niet.'
     case 'marketing_content_blocks_field_idx':
       return 'Dit veld bestaat al voor deze content.'
     case 'marketing_content_subject_links_pk':

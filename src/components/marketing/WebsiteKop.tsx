@@ -13,6 +13,7 @@ const BLADEN = [
   { href: '/beheer/marketing/website/kwaliteit', label: 'Kwaliteit', key: 'kwaliteit' },
   { href: '/beheer/marketing/website/aanvragen', label: 'Aanvragen', key: 'aanvragen' },
   { href: '/beheer/marketing/website/melding', label: 'Melding', key: 'melding' },
+  { href: '/beheer/marketing/website/import', label: 'Import', key: 'import' },
 ] as const
 
 export function WebsiteTabs({ actief }: { actief: (typeof BLADEN)[number]['key'] }) {

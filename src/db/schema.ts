@@ -4867,7 +4867,31 @@ export const mktSubjectTypeEnum = pgEnum('mkt_subject_type', ['service', 'packag
 export const mktLifecycleEnum = pgEnum('mkt_lifecycle', ['active', 'archived'])
 export const mktEngineGroupEnum = pgEnum('mkt_engine_group', ['direction', 'core_driver', 'fuel', 'booster', 'optimiser', 'intelligence', 'infrastructure'])
 export const mktActivationEnum = pgEnum('mkt_activation', ['always', 'optional', 'off', 'undecided'])
-export const mktContentKindEnum = pgEnum('mkt_content_kind', ['page', 'case', 'review', 'faq', 'insight'])
+/**
+ * page, case, review, faq en insight zijn de soorten van het eerste model (pagina's in WordPress).
+ * De rest komt uit het contentmodel van fase 0 (2 december 2026): dezelfde sleutels als de site.
+ */
+export const mktContentKindEnum = pgEnum('mkt_content_kind', [
+  'page',
+  'case',
+  'review',
+  'faq',
+  'insight',
+  'pagina',
+  'dienst',
+  'microdienst',
+  'kennisbank',
+  'branche',
+  'tool',
+  'klant',
+  'teamlid',
+  'event',
+  'accreditatie',
+  'partner',
+  'nieuws',
+])
+/** De taal van een versie. Nederlands is de bron; de rest zijn vertalingen daarvan. */
+export const mktLanguageEnum = pgEnum('mkt_language', ['nl', 'li', 'de', 'en'])
 export const mktWorkflowEnum = pgEnum('mkt_workflow', ['draft', 'in_review', 'approved', 'archived'])
 export const mktPublicationEnum = pgEnum('mkt_publication', ['unpublished', 'published', 'withdrawn'])
 export const mktBlockModeEnum = pgEnum('mkt_block_mode', ['override', 'inherit', 'hidden'])
@@ -4998,11 +5022,31 @@ export const marketingContentItems = pgTable(
     approvedRevisionId: uuid('approved_revision_id'),
     publishedRevisionId: uuid('published_revision_id'),
     demo: boolean('demo').notNull().default(false),
+    /**
+     * De taal van dit item. Een vertaling is een eigen item (eigen velden,
+     * workflow en goedgekeurde versie) dat naar zijn Nederlandse bron wijst.
+     */
+    language: mktLanguageEnum('language').notNull().default('nl'),
+    translationOfId: uuid('translation_of_id').references((): AnyPgColumn => marketingContentItems.id, { onDelete: 'restrict' }),
+    /** Bij een vertaling: de goedgekeurde nl-revisie waarop hij gebaseerd is. */
+    sourceRevisionId: uuid('source_revision_id'),
+    /** Het adres op jamesrobinson.nl, altijd het Nederlandse (zonder /li, /de of /en). */
+    path: text('path'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     index('marketing_content_items_updated_idx').on(t.updatedAt),
+    index('marketing_content_items_path_idx').on(t.path),
+    uniqueIndex('marketing_content_translation_idx')
+      .on(t.translationOfId, t.language)
+      .where(sql`${t.translationOfId} IS NOT NULL AND ${t.workflowStatus} <> 'archived'`),
+    uniqueIndex('marketing_content_kind_slug_idx')
+      .on(t.contentKind, t.slug)
+      .where(sql`${t.language} = 'nl' AND ${t.path} IS NOT NULL AND ${t.workflowStatus} <> 'archived'`),
+    check('marketing_content_language_source', sql`(${t.language} = 'nl') = (${t.translationOfId} IS NULL)`),
+    check('marketing_content_path_format', sql`${t.path} IS NULL OR ${t.path} ~ '^/[^[:space:]]*$'`),
+    check('marketing_content_path_slug', sql`${t.path} IS NULL OR ${t.slug} IS NOT NULL`),
     uniqueIndex('marketing_content_general_page_idx')
       .on(t.subjectId)
       .where(sql`${t.contentKind} = 'page' AND ${t.industryId} IS NULL AND ${t.subjectId} IS NOT NULL AND ${t.workflowStatus} <> 'archived'`),
@@ -5115,6 +5159,10 @@ export const marketingContentRevisions = pgTable(
     kind: mktRevisionKindEnum('kind').notNull(),
     /** Velden, effectieve tekst, context en koppelingen op dat moment. */
     snapshot: jsonb('snapshot').notNull(),
+    /** De taal van deze versie (gelijk aan die van het item). */
+    language: mktLanguageEnum('language').notNull().default('nl'),
+    /** Bij een vertaling: de nl-revisie waarop deze versie gebaseerd is. */
+    sourceRevisionId: uuid('source_revision_id'),
     authorId: uuid('author_id').references(() => users.id, { onDelete: 'set null' }),
     changeNote: text('change_note'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -5157,6 +5205,34 @@ export const marketingCoverage = pgTable(
   (t) => [primaryKey({ columns: [t.subjectId, t.industryId], name: 'marketing_coverage_pk' })],
 )
 
+/**
+ * Relaties tussen content (fase 0): een tool hoort bij een dienst, een case
+ * bij een branche, een dienst bij een teamlid. Opgeslagen zoals de site ze
+ * noemt (target_ref: een slug of een pad); target_item_id is gevuld zodra
+ * het doel als item in het portaal bestaat. Alleen gekoppelde relaties gaan
+ * naar de site.
+ */
+export const marketingContentRelations = pgTable(
+  'marketing_content_relations',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    contentItemId: uuid('content_item_id')
+      .notNull()
+      .references(() => marketingContentItems.id, { onDelete: 'cascade' }),
+    /** diensten, branches, tools, teamleden of cases. */
+    relation: text('relation').notNull(),
+    targetRef: text('target_ref').notNull(),
+    targetItemId: uuid('target_item_id').references(() => marketingContentItems.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('marketing_content_relations_idx').on(t.contentItemId, t.relation, t.targetRef),
+    index('marketing_content_relations_target_idx').on(t.targetItemId),
+    check('marketing_content_relation_kind', sql`${t.relation} IN ('diensten', 'branches', 'tools', 'teamleden', 'cases')`),
+    check('marketing_content_relation_ref_not_empty', sql`length(trim(${t.targetRef})) > 0`),
+  ],
+)
+
 export type MarketingSubject = typeof marketingSubjects.$inferSelect
 export type MarketingIndustry = typeof marketingIndustries.$inferSelect
 export type MarketingEngineComponent = typeof marketingEngineComponents.$inferSelect
@@ -5164,6 +5240,7 @@ export type MarketingContentItem = typeof marketingContentItems.$inferSelect
 export type MarketingContentBlock = typeof marketingContentBlocks.$inferSelect
 export type MarketingClient = typeof marketingClients.$inferSelect
 export type MarketingRevision = typeof marketingContentRevisions.$inferSelect
+export type MarketingContentRelation = typeof marketingContentRelations.$inferSelect
 
 /* -------------------------------------------------------------------------
    Nalezen van jamesrobinson.nl.

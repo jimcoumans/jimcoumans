@@ -4,12 +4,13 @@ import { AppShell } from '@/components/AppShell'
 import { ActionForm, Field, Select, TextArea } from '@/components/ActionForm'
 import { WebsiteTabs, StatusLabel } from '@/components/marketing/WebsiteKop'
 import { marketingGebruiker } from '@/lib/marketing/toegang'
-import { bewijsVoor, celStatus, haalContent, opmerkingenEnRevisies, valideer, voortgang, type VeldStaat } from '@/lib/marketing/content'
+import { bewijsVoor, celStatus, haalContent, magAkkoord, opmerkingenEnRevisies, valideer, voortgang, type VeldStaat } from '@/lib/marketing/content'
+import { TAAL_NAAM, VERTAALTALEN, voorEditor } from '@/lib/marketing/contentmodel'
 import { lijstBranches, lijstComponenten, lijstKlanten, lijstOnderwerpen, magMarketing, pakketActivaties } from '@/lib/marketing/registers'
 import { ACTIVATIE_NAAM, GROEP_NAAM, ONDERWERP_NAAM, PUBLICATIE_NAAM, SOORT_NAAM, WORKFLOW_NAAM, toegestaneModi } from '@/lib/marketing/velden'
 import { lijstOpstellers } from '@/lib/voorstellen'
 import { formatDate } from '@/lib/dates'
-import { assetActie, bewaarGegevensActie, bewaarKoppelingenActie, bewaarVeldenActie, opmerkingActie, publicatieActie, workflowActie } from '../../../../marketing-actions'
+import { assetActie, bewaarGegevensActie, bewaarKoppelingenActie, bewaarVeldenActie, opmerkingActie, publicatieActie, vertalingActie, workflowActie } from '../../../../marketing-actions'
 
 /**
  * De editor van één stuk content. Links de velden van de paginasoort, met bij
@@ -49,7 +50,7 @@ function VeldBlok({ v, soort }: { v: VeldStaat; soort: Parameters<typeof toegest
             <option value="nee">Nee</option>
           </select>
         ) : (
-        <textarea id={`v-${v.veld.sleutel}`} name={`waarde__${v.veld.sleutel}`} defaultValue={v.eigen} rows={v.veld.regels ?? 1} placeholder={v.modus === 'inherit' ? 'Wordt overgenomen; schrijf hier alleen als je eigen tekst wilt' : ''} className="min-h-11 w-full rounded-lg border border-gray-300 px-3 py-2 text-[15px]" />
+        <textarea id={`v-${v.veld.sleutel}`} name={`waarde__${v.veld.sleutel}`} defaultValue={voorEditor(v.veld, v.eigen)} rows={v.veld.regels ?? 1} placeholder={v.modus === 'inherit' ? 'Wordt overgenomen; schrijf hier alleen als je eigen tekst wilt' : ''} className="min-h-11 w-full rounded-lg border border-gray-300 px-3 py-2 text-[15px]" />
         )}
         {isVariant && (
           <div className="rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-600">
@@ -68,6 +69,8 @@ export default async function ContentEditor({ params }: { params: Promise<{ id: 
   const d = await haalContent(id)
   if (!d) notFound()
   const beoordelen = magMarketing(user.role, 'beoordelen')
+  // Akkoord: de eigenaar (specialist) voor zijn eigen item, of een beheerder.
+  const akkoord = magAkkoord(user, d.item, d.nlBron)
   const [{ opmerkingen, revisies }, onderwerpen, branches, klanten, collega, v] = await Promise.all([
     opmerkingenEnRevisies(id),
     lijstOnderwerpen(),
@@ -100,6 +103,9 @@ export default async function ContentEditor({ params }: { params: Promise<{ id: 
           {SOORT_NAAM[d.soort]}
           {d.onderwerp && <> · {ONDERWERP_NAAM[d.onderwerp.type]}: {d.onderwerp.name}</>}
           {d.branche && <> · Branche: {d.branche.name}</>}
+          {' · '}{TAAL_NAAM[d.taal]}
+          {d.item.path && <> · {d.taal === 'nl' ? d.item.path : `/${d.taal}${d.nlBron?.path ?? ''}`}</>}
+          {d.nlBron && <> · vertaling van <Link href={`/beheer/marketing/website/content/${d.nlBron.id}`} className="text-jr-link">{d.nlBron.title}</Link></>}
           {d.bron && <> · bron: <Link href={`/beheer/marketing/website/content/${d.bron.id}`} className="text-jr-link">{d.bron.title}</Link> ({WORKFLOW_NAAM[d.bron.workflowStatus].toLowerCase()})</>}
         </p>
         <p className="mt-2 flex flex-wrap gap-4 text-sm">
@@ -112,6 +118,12 @@ export default async function ContentEditor({ params }: { params: Promise<{ id: 
 
       {d.soort === 'variant' && !v.algemeneFaseKlaar && (
         <p className="mb-4 rounded-xl bg-[#FFF6E5] p-4 text-sm text-[#7A4A00]">De algemene fase is nog niet afgerond. Deze variant kun je voorbereiden; goedkeuren kan pas als zijn algemene bron is goedgekeurd.</p>
+      )}
+      {d.verouderd && (
+        <div className="mb-4 rounded-xl bg-[#FFF6E5] p-4 text-sm text-[#7A4A00]">
+          <p>Verouderd: de Nederlandse versie is na deze vertaling opnieuw goedgekeurd. Werk de tekst bij en zet hem daarna op de huidige nl-versie.</p>
+          {!archief && <div className="mt-2">{stap('basis', 'Gebaseerd op de huidige nl-versie', { klasse: 'border border-gray-300 text-gray-700 bg-white' })}</div>}
+        </div>
       )}
       {d.item.needsReview && <p className="mb-4 rounded-xl bg-[#FDECEC] p-4 text-sm text-[#B42318]">Herbeoordeling nodig: een veld dat deze variant overneemt, is in de algemene bron gewijzigd. De gepubliceerde tekst is niet aangepast.</p>}
       {val.fouten.length > 0 && !archief && (
@@ -178,9 +190,10 @@ export default async function ContentEditor({ params }: { params: Promise<{ id: 
             {archief ? <p className="text-sm text-gray-600">Gearchiveerd. De revisies blijven bewaard.</p> : (
               <div className="space-y-3">
                 {(d.item.workflowStatus === 'draft' || (d.item.workflowStatus === 'approved' && d.item.needsReview)) && stap('indienen', 'Aanbieden voor review', { note: true })}
-                {d.item.workflowStatus === 'in_review' && beoordelen && stap('goedkeuren', 'Goedkeuren', { note: true })}
-                {d.item.workflowStatus === 'in_review' && beoordelen && stap('terugsturen', 'Terugsturen', { note: true, klasse: 'border border-gray-300 text-gray-700' })}
-                {d.item.workflowStatus === 'in_review' && !beoordelen && <p className="text-sm text-gray-600">Staat in review. Een beheerder keurt goed of stuurt terug.</p>}
+                {d.item.workflowStatus === 'in_review' && akkoord && stap('goedkeuren', 'Goedkeuren', { note: true })}
+                {d.item.workflowStatus === 'in_review' && akkoord && stap('terugsturen', 'Terugsturen', { note: true, klasse: 'border border-gray-300 text-gray-700' })}
+                {d.item.workflowStatus === 'in_review' && !akkoord && <p className="text-sm text-gray-600">Staat in review. De eigenaar of een beheerder keurt goed of stuurt terug.</p>}
+                <p className="text-xs text-gray-500">Akkoord geeft de eigenaar{d.nlBron ? ' (van deze vertaling of van de Nederlandse versie)' : ''} of een beheerder.{d.taal === 'nl' && d.item.path ? ' Een goedgekeurde versie telt op de site als nagelezen.' : ''}</p>
                 {beoordelen && stap('archiveren', 'Archiveren', { klasse: 'border border-gray-300 text-gray-700' })}
               </div>
             )}
@@ -208,6 +221,7 @@ export default async function ContentEditor({ params }: { params: Promise<{ id: 
               <input type="hidden" name="id" value={id} />
               <Field label="Titel" name="title" required defaultValue={d.item.title} />
               <Field label="Slug" name="slug" defaultValue={d.item.slug ?? ''} />
+              {d.taal === 'nl' && <Field label="Pad op de site" name="path" defaultValue={d.item.path ?? ''} placeholder="/tools/leadinfo" />}
               <Field label="Doel-URL" name="targetUrl" defaultValue={d.item.targetUrl ?? ''} placeholder="/branches/advocatuur/diensten/google-ads/" />
               <Select label="Eigenaar" name="ownerId" defaultValue={d.item.ownerId ?? ''} options={[{ value: '', label: 'Niemand' }, ...collega.map((c) => ({ value: c.id, label: c.naam }))]} />
             </ActionForm>
@@ -216,6 +230,45 @@ export default async function ContentEditor({ params }: { params: Promise<{ id: 
               <a href={`/api/marketing/content/${id}?format=json`} className="text-jr-link">JSON</a>
             </p>
           </section>
+
+          {d.taal === 'nl' && d.item.contentKind !== 'page' && d.item.contentKind !== 'insight' && (
+            <section className="rounded-xl bg-white p-5 shadow-sm">
+              <h2 className="mb-1 text-base">Talen</h2>
+              <p className="mb-3 text-xs text-gray-500">Nederlands is de bron. Een vertaling heeft een eigen tekst, workflow en akkoord, en onthoudt op welke nl-versie hij gebaseerd is.</p>
+              {d.vertalingen.length === 0 ? <p className="mb-3 text-sm text-gray-600">Nog geen vertalingen.</p> : (
+                <ul className="mb-3 space-y-1 text-sm">
+                  {d.vertalingen.map((v) => (
+                    <li key={v.id}>
+                      <Link href={`/beheer/marketing/website/content/${v.id}`} className="text-jr-link">{TAAL_NAAM[v.language]}</Link>
+                      <span className="text-xs text-gray-500"> · {WORKFLOW_NAAM[v.workflowStatus].toLowerCase()}{d.item.approvedRevisionId && v.sourceRevisionId !== d.item.approvedRevisionId ? ' · verouderd' : ''}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {!archief && VERTAALTALEN.some((t) => !d.vertalingen.some((v) => v.language === t)) && (
+                <ActionForm action={vertalingActie} submitLabel="Nieuwe vertaling" meldGelukt={false}>
+                  <input type="hidden" name="id" value={id} />
+                  <Select label="Taal" name="taal" options={VERTAALTALEN.filter((t) => !d.vertalingen.some((v) => v.language === t)).map((t) => ({ value: t, label: TAAL_NAAM[t] }))} />
+                  <p className="text-xs text-gray-500">De tekst van de {d.item.approvedRevisionId ? 'goedgekeurde' : 'huidige'} Nederlandse versie wordt gekopieerd als startpunt, in concept.</p>
+                </ActionForm>
+              )}
+            </section>
+          )}
+
+          {d.relaties.length > 0 && (
+            <section className="rounded-xl bg-white p-5 shadow-sm">
+              <h2 className="mb-1 text-base">Relaties</h2>
+              <p className="mb-3 text-xs text-gray-500">Uit de import van de site. Alleen gekoppelde relaties gaan naar de site.</p>
+              <ul className="space-y-1 text-sm">
+                {d.relaties.map(({ r, doel }) => (
+                  <li key={r.id}>
+                    <span className="text-gray-500">{r.relation}:</span>{' '}
+                    {doel?.id ? <Link href={`/beheer/marketing/website/content/${doel.id}`} className="text-jr-link">{doel.title}</Link> : <span>{r.targetRef} <span className="text-xs text-[#94590A]">nog niet gekoppeld</span></span>}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           <section className="rounded-xl bg-white p-5 shadow-sm">
             <h2 className="mb-1 text-base">Geldt ook voor</h2>

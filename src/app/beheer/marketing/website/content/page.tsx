@@ -6,13 +6,15 @@ import { WebsiteTabs, StatusLabel } from '@/components/marketing/WebsiteKop'
 import { marketingGebruiker } from '@/lib/marketing/toegang'
 import { alleContent, celStatus, filterContent, type Filters } from '@/lib/marketing/content'
 import { lijstBranches, lijstOnderwerpen } from '@/lib/marketing/registers'
-import { ONDERWERP_NAAM, PUBLICATIE_NAAM, SOORT_NAAM } from '@/lib/marketing/velden'
+import { NIEUWE_SOORTEN, ONDERWERP_NAAM, PUBLICATIE_NAAM, SOORT_NAAM } from '@/lib/marketing/velden'
+import { TAAL_NAAM, TALEN } from '@/lib/marketing/contentmodel'
 import { formatDate } from '@/lib/dates'
 import { nieuweContentActie } from '../../../marketing-actions'
 
 /**
- * Alle website-content in één lijst, met filters op soort, branche,
- * onderwerp, eigenaar, status en volledigheid. Dezelfde gegevens als de
+ * Alle website-content in één lijst, met filters op soort, taal, branche,
+ * onderwerp, eigenaar (ook "mijn stapel"), status, verouderde vertalingen en
+ * volledigheid. Dezelfde gegevens als de
  * matrix; dit is alleen een andere weergave.
  */
 const PER_PAGINA = 50
@@ -21,7 +23,7 @@ export default async function ContentLijst({ searchParams }: { searchParams: Pro
   const user = await marketingGebruiker()
   const sp = await searchParams
   const [rijen, onderwerpen, branches] = await Promise.all([alleContent({ ookGearchiveerd: sp.workflow === 'archived' }), lijstOnderwerpen(), lijstBranches()])
-  const f: Filters = { soort: sp.soort, industryId: sp.branche, subjectId: sp.onderwerp, ownerId: sp.eigenaar, workflow: sp.workflow, publicatie: sp.publicatie, volledig: sp.volledig === 'ja' || sp.volledig === 'nee' ? sp.volledig : undefined, q: sp.q }
+  const f: Filters = { soort: sp.soort, taal: sp.taal, verouderd: sp.verouderd, industryId: sp.branche, subjectId: sp.onderwerp, ownerId: sp.eigenaar === 'mij' ? user.id : sp.eigenaar, workflow: sp.workflow, publicatie: sp.publicatie, volledig: sp.volledig === 'ja' || sp.volledig === 'nee' ? sp.volledig : undefined, q: sp.q }
   let lijst = filterContent(rijen, f)
   if (sp.sort === 'titel') lijst = [...lijst].sort((a, b) => a.item.title.localeCompare(b.item.title))
   const pagina = Math.max(1, Number(sp.pagina) || 1)
@@ -40,7 +42,7 @@ export default async function ContentLijst({ searchParams }: { searchParams: Pro
 
   return (
     <AppShell user={user} actief="mkt-website">
-      <PaginaKop titel="Content" uitleg="Pagina’s, cases, reviews, FAQ’s en insights. Klik op een titel om hem te bewerken." />
+      <PaginaKop titel="Content" uitleg="Alles wat op de website staat of komt: pagina’s, diensten, tools, kennisbank, cases en meer, per taal. Klik op een titel om hem te bewerken." />
       <WebsiteTabs actief="content" />
 
       <form method="get" className="mb-4 grid gap-3 rounded-xl bg-white p-4 shadow-sm sm:grid-cols-3 lg:grid-cols-5">
@@ -49,9 +51,11 @@ export default async function ContentLijst({ searchParams }: { searchParams: Pro
           <input name="q" defaultValue={sp.q ?? ''} placeholder="Titel, onderwerp, branche of URL" className="mt-1 block w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm text-gray-900" />
         </label>
         {sel('soort', 'Soort', Object.entries(SOORT_NAAM))}
+        {sel('taal', 'Taal', TALEN.map((t) => [t, TAAL_NAAM[t]]))}
+        {sel('verouderd', 'Vertaling', [['ja', 'Verouderd: nl is daarna gewijzigd']])}
         {sel('branche', 'Branche', branches.map((b) => [b.id, b.name]))}
         {sel('onderwerp', 'Dienst, pakket of doelstelling', onderwerpen.map((o) => [o.id, `${ONDERWERP_NAAM[o.type]}: ${o.name}`]))}
-        {sel('eigenaar', 'Eigenaar', eigenaren)}
+        {sel('eigenaar', 'Eigenaar', [['mij', 'Mijn stapel'], ...eigenaren])}
         {sel('workflow', 'Workflow', [['draft', 'Concept'], ['in_review', 'In review'], ['approved', 'Goedgekeurd'], ['herbeoordeling', 'Herbeoordeling nodig'], ['archived', 'Gearchiveerd']])}
         {sel('publicatie', 'Publicatie', Object.entries(PUBLICATIE_NAAM))}
         {sel('volledig', 'Gereedheid', [['ja', 'Klaar voor goedkeuring'], ['nee', 'Nog niet klaar']])}
@@ -68,13 +72,14 @@ export default async function ContentLijst({ searchParams }: { searchParams: Pro
           <table className="w-full min-w-[860px] text-sm">
             <thead>
               <tr className="text-left text-xs text-gray-500">
-                <th className="pb-2 pr-3 font-normal">Titel</th><th className="pb-2 pr-3 font-normal">Context</th><th className="pb-2 pr-3 font-normal">Status</th><th className="pb-2 pr-3 font-normal">Eigenaar</th><th className="pb-2 pr-3 font-normal">Gereed</th><th className="pb-2 pr-3 font-normal">Gewijzigd</th><th className="pb-2 font-normal">Doel-URL</th>
+                <th className="pb-2 pr-3 font-normal">Titel</th><th className="pb-2 pr-3 font-normal">Taal</th><th className="pb-2 pr-3 font-normal">Context</th><th className="pb-2 pr-3 font-normal">Status</th><th className="pb-2 pr-3 font-normal">Eigenaar</th><th className="pb-2 pr-3 font-normal">Gereed</th><th className="pb-2 pr-3 font-normal">Gewijzigd</th><th className="pb-2 font-normal">Doel-URL</th>
               </tr>
             </thead>
             <tbody>
               {zichtbaar.map((r) => (
                 <tr key={r.item.id} className="border-t border-gray-100 align-top">
-                  <td className="py-2 pr-3"><Link href={`/beheer/marketing/website/content/${r.item.id}`} className="text-jr-link">{r.item.title}</Link>{r.item.demo && <span className="ml-2 text-xs text-gray-400">demo</span>}</td>
+                  <td className="py-2 pr-3"><Link href={`/beheer/marketing/website/content/${r.item.id}`} className="text-jr-link">{r.item.title}</Link>{r.item.demo && <span className="ml-2 text-xs text-gray-400">demo</span>}{r.item.path && <span className="block text-xs text-gray-500">{r.item.path}</span>}</td>
+                  <td className="py-2 pr-3 text-gray-600">{r.taal}{r.verouderd && <span className="block text-xs text-[#94590A]">verouderd</span>}</td>
                   <td className="py-2 pr-3 text-gray-600">{SOORT_NAAM[r.soort]}{r.onderwerp || r.branche ? ` · ${[r.onderwerp, r.branche].filter(Boolean).join(' × ')}` : ''}</td>
                   <td className="py-2 pr-3">{r.item.workflowStatus === 'archived' ? 'Gearchiveerd' : <StatusLabel status={celStatus(r.item, null)} />}</td>
                   <td className="py-2 pr-3 text-gray-600">{r.eigenaar ?? '–'}</td>
@@ -96,12 +101,14 @@ export default async function ContentLijst({ searchParams }: { searchParams: Pro
 
       <section className="max-w-xl rounded-xl bg-white p-6 shadow-sm">
         <h2 className="mb-1 text-base">Nieuwe content</h2>
-        <p className="mb-4 text-xs text-gray-500">Een pagina hoort bij een onderwerp (algemeen), een branche (branchehub) of allebei (variant). Cases, reviews, FAQ’s en insights koppel je daarna aan onderwerpen, branches en klanten.</p>
+        <p className="mb-4 text-xs text-gray-500">Een WordPress-pagina hoort bij een onderwerp (algemeen), een branche (branchehub) of allebei (variant). De soorten van de nieuwe site (dienst, tool, kennisbank en verder) krijgen een slug en een pad op de site. Vertalingen maak je vanuit de Nederlandse versie.</p>
         <ActionForm action={nieuweContentActie} submitLabel="Aanmaken">
-          <Select label="Soort" name="kind" options={[{ value: 'page', label: 'Pagina' }, { value: 'case', label: 'Case' }, { value: 'review', label: 'Review' }, { value: 'faq', label: 'FAQ' }, { value: 'insight', label: 'Insight' }]} />
+          <Select label="Soort" name="kind" options={[{ value: 'page', label: 'WordPress-pagina (onderwerp of branche)' }, ...NIEUWE_SOORTEN.map((k) => ({ value: k, label: SOORT_NAAM[k] })), { value: 'case', label: 'Case' }, { value: 'review', label: 'Review' }, { value: 'faq', label: 'FAQ' }, { value: 'insight', label: 'Insight' }]} />
           <Select label="Onderwerp (alleen bij een pagina)" name="subjectId" options={[{ value: '', label: 'Geen: branchehub' }, ...onderwerpen.map((o) => ({ value: o.id, label: `${ONDERWERP_NAAM[o.type]}: ${o.name}` }))]} />
           <Select label="Branche (alleen bij een pagina)" name="industryId" options={[{ value: '', label: 'Geen: algemene pagina' }, ...branches.map((b) => ({ value: b.id, label: b.name }))]} />
-          <Field label="Titel" name="title" hint="Bij een pagina mag dit leeg: dan volgt de titel uit onderwerp en branche." />
+          <Field label="Titel" name="title" hint="Bij een WordPress-pagina mag dit leeg: dan volgt de titel uit onderwerp en branche." />
+          <Field label="Slug" name="slug" hint="Alleen kleine letters, cijfers en streepjes. Verplicht als je een pad invult." />
+          <Field label="Pad op de site" name="path" placeholder="/tools/leadinfo" hint="Het Nederlandse adres, zonder /li, /de of /en." />
         </ActionForm>
       </section>
     </AppShell>

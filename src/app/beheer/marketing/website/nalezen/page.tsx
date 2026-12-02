@@ -8,6 +8,7 @@ import { marketingGebruiker } from '@/lib/marketing/toegang'
 import { magMarketing } from '@/lib/marketing/registers'
 import { lijstWebsitePaginas, logboek } from '@/lib/marketing/nalezen'
 import { MAX_PRAKTIJK, REVIEW_STATUSSEN, STATUS_NAAM, ZONDER_ONDERDEEL, filterPaginas, siteLink, telStand, type ReviewStatus } from '@/lib/marketing/nalezen-regels'
+import { contentAkkoord } from '@/lib/publiek/content'
 import { formatDate } from '@/lib/dates'
 import { paginaBijwerkenActie, paginasOphalenActie, praktijkActie, selectieStatusActie } from '../../../nalezen-actions'
 
@@ -42,7 +43,9 @@ export default async function Nalezen({ searchParams }: { searchParams: Promise<
   const user = await marketingGebruiker()
   const sp = await searchParams
   const magAkkoord = magMarketing(user.role, 'beoordelen')
-  const rijen = await lijstWebsitePaginas()
+  const [rijen, uitContent] = await Promise.all([lijstWebsitePaginas(), contentAkkoord()])
+  // Nalezen gaat op in de goedkeuring: een goedgekeurde nl-versie in Content telt op de site als akkoord.
+  const viaContent = new Map(uitContent.map((c) => [c.pad, c]))
   const stand = telStand(rijen)
   const verwijderd = sp.verwijderd === 'ja'
   const lijst = filterPaginas(rijen, { onderdeel: sp.onderdeel, soort: sp.soort, status: sp.status, q: sp.q, verwijderd })
@@ -82,7 +85,7 @@ export default async function Nalezen({ searchParams }: { searchParams: Promise<
     <AppShell user={user} actief="mkt-website">
       <PaginaKop
         titel="Nalezen"
-        uitleg="Elke pagina van jamesrobinson.nl, met wie hem las en wie akkoord gaf. Een pagina gaat pas in Google als hij akkoord is. De tekst pas je aan in de code van de website, niet hier; alleen het blok Uit de praktijk schrijf je hier."
+        uitleg="Elke pagina van jamesrobinson.nl, met wie hem las en wie akkoord gaf. Een pagina gaat pas in Google als hij akkoord is: hier, of doordat zijn Nederlandse versie in Content is goedgekeurd. De tekst pas je aan in de code van de website of in Content, niet hier; alleen het blok Uit de praktijk schrijf je hier."
         cijfers={cijfers}
         acties={
           <ActionForm action={paginasOphalenActie} submitLabel="Pagina’s ophalen" meldGelukt={false} resetOnSuccess={false} className="flex flex-col items-end gap-2">
@@ -221,7 +224,19 @@ export default async function Nalezen({ searchParams }: { searchParams: Promise<
                     </td>
                     <td className="py-2 pr-3 text-gray-600">{r.section ?? '–'}{r.kind ? ` · ${r.kind}` : ''}</td>
                     <td className="py-2 pr-3"><Status status={r.status} /></td>
-                    <td className="py-2 pr-3 text-xs text-gray-600">{r.status === 'akkoord' && r.approvedAt ? <>{r.door ?? 'Onbekend'}<br />{formatDate(r.approvedAt)}</> : '–'}</td>
+                    <td className="py-2 pr-3 text-xs text-gray-600">
+                      {r.status === 'akkoord' && r.approvedAt ? <>{r.door ?? 'Onbekend'}<br />{formatDate(r.approvedAt)}</> : viaContent.has(r.path) ? null : '–'}
+                      {viaContent.has(r.path) && (() => {
+                        const c = viaContent.get(r.path)!
+                        return (
+                          <p className={r.status === 'akkoord' ? 'mt-1' : ''}>
+                            <Link href={`/beheer/marketing/website/content/${c.id}`} className="text-jr-link">Goedgekeurd in Content</Link>
+                            <br />{c.door ?? 'Onbekend'} · {formatDate(new Date(c.op))}
+                            {r.status !== 'akkoord' && <><br /><span className="text-[#1D7D3F]">telt op de site als akkoord</span></>}
+                          </p>
+                        )
+                      })()}
+                    </td>
                     <td className="py-2">
                       <ActionForm key={versie} action={paginaBijwerkenActie} submitLabel="Opslaan" meldGelukt={false} resetOnSuccess={false} bevestig={false} className="grid gap-2" submitClassName="bg-white text-jr-text border border-gray-300 hover:bg-gray-50">
                         <input type="hidden" name="id" value={r.id} />
