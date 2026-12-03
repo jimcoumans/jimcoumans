@@ -7,7 +7,7 @@
 @page { size: A4; margin: 0; }
 * { box-sizing: border-box; }
 :root {
-  --canvas: #F1F3F4; --vlak: #FFFFFF; --tekst: #1D1D1F; --zacht: #6E6E73; --lijn: #DCDDE1; --stip: #C8C8CD; --chip: #F8F9FA;
+  --canvas: #F1F3F4; --vlak: #FFFFFF; --tekst: #1D1D1F; --zacht: #6E6E73; --kicker: #49484A; --lijn: #DCDDE1; --stip: #C8C8CD; --chip: #F8F9FA;
   --blauw: #007AFF; --accent: #007AFF; --knop: #0857C3; --nacht: #003967; --tint: #E2EBF3; --nacht-zacht: #A9C9F5;
   --pagina: 17mm; --pad: 6mm; --pad-s: 4.5mm; --pad-l: 8mm; --gap: 4mm; --stapel: 3mm; --blok: 4mm;
   --r: 4mm; --r-tegel: 3mm; --r-chip: 2mm; --r-label: 1.3mm;
@@ -35,7 +35,7 @@ a { color: var(--blauw); text-decoration: none; }
 h1, h2, h3, h4 { font-weight: 400; line-height: 1.1; margin: 0; letter-spacing: -0.025em; }
 h2 { font-size: 22pt; margin-bottom: 4mm; }
 h3 { font-size: 12pt; margin: 5.5mm 0 2mm; letter-spacing: -0.015em; }
-.kicker { font-size: 9.5pt; color: var(--blauw); margin-bottom: 2.5mm; }
+.kicker { font-size: 9.5pt; color: var(--kicker); margin-bottom: 2.5mm; }
 .intro { font-size: 11.5pt; line-height: 1.38; color: var(--zacht); margin-bottom: 5mm; }
 
 /* omslag */
