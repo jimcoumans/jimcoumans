@@ -14,7 +14,7 @@ Dit is de werkversie voor de eerste scan (Rutten x Welling Advocaten). In fase 3
 | `zoekdata.json` | Zoekvolume, prijs per klik (dollarcent) en AI-antwoord voor de zoekopdrachten op de Google-pagina |
 | `logopaden.json` | Logo's van ChatGPT en Claude (uit de website) |
 | `maak.py` + `extra.py` | Bouwen `out.html` uit `rapport.html` en `stijl.css` |
-| `pdf.js` | Drukt `out.html` af naar de pdf (Playwright, A4) |
+| `pdf.js` | Drukt `out.html` af naar twee pdf's (Playwright, A4): de schermversie en een printversie met witte achtergrond |
 
 ## Draaien
 
