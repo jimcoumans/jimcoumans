@@ -49,11 +49,11 @@ h3 { font-size: 12pt; margin: 5.5mm 0 2mm; letter-spacing: -0.015em; }
 .omslag .kerncijfers { display: flex; flex-wrap: wrap; gap: 1.6mm; margin-top: 5mm; }
 .omslag .kerncijfers span { display: inline-flex; align-items: center; height: 7mm; padding: 0.3mm 3.6mm 0; border-radius: var(--r-chip); background: var(--chip); font-size: var(--t-tabel); line-height: 1; color: var(--zacht); }
 .omslag svg.bol { position: absolute; right: -28mm; bottom: 15mm; width: 132mm; height: 132mm; }
-.omslag .platforms { position: absolute; left: var(--pagina); bottom: 22mm; display: flex; gap: 1.2mm; }
-.ai-logo { display: flex; flex-direction: column; align-items: center; gap: 1.3mm; width: 14mm; }
+.omslag .platforms { position: absolute; left: var(--pagina); bottom: 22mm; display: flex; align-items: flex-start; gap: 1.2mm; }
+.ai-logo { display: flex; flex-direction: column; align-items: center; gap: 1.3mm; min-width: 14mm; }
 .ai-logo .tegel { width: 11mm; height: 11mm; border-radius: var(--r-tegel); background: var(--chip); display: flex; align-items: center; justify-content: center; }
 .ai-logo .tegel svg { width: 5.6mm; height: 5.6mm; display: block; }
-.ai-logo .naam { font-size: 6.3pt; color: var(--zacht); white-space: nowrap; }
+.ai-logo .naam { font-size: 6.3pt; line-height: 1.25; text-align: center; color: var(--zacht); white-space: nowrap; }
 
 /* kaarten en vlakken */
 .vlak, .kaart, .grafiek, .tint, .pad2, .factoren2 { background: var(--vlak); border-radius: var(--r); }

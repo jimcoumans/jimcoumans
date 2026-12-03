@@ -116,8 +116,7 @@ def _googleai(n): return f'<svg viewBox="-2 -5 29 29" xmlns="http://www.w3.org/2
 _logos = [
     ('ChatGPT', _svg(f'<path fill="#1D1D1F" d="{_lp["ChatGPT"]["pad"]}"/>')),
     ('Gemini', _svg(_GEM.format(n=1))),
-    ('AI Overviews', _googleai(2)),
-    ('AI Mode', _googleai(3)),
+    ('AI Overviews<br>en AI Mode', _googleai(2)),
     ('Claude', _svg(f'<path fill="{_lp["Claude"]["kleur"]}" d="{_lp["Claude"]["pad"]}"/>')),
 ]
 EXTRA['cover_logos'] = ''.join(f'<div class="ai-logo"><span class="tegel">{s}</span><span class="naam">{n}</span></div>' for n, s in _logos)
