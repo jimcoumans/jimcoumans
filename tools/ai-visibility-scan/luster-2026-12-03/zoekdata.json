@@ -1,0 +1,120 @@
+{
+"groepen": [
+[
+"Restaurant en uit eten",
+[
+[
+"restaurant maastricht",
+5100,
+8,
+1
+],
+[
+"restaurants maastricht",
+3200,
+4,
+1
+],
+[
+"uit eten maastricht",
+700,
+15,
+1
+],
+[
+"restaurant maastricht centrum",
+700,
+7,
+1
+],
+[
+"restaurant vrijthof maastricht",
+200,
+1,
+1
+]
+]
+],
+[
+"Lunch",
+[
+[
+"lunchen maastricht",
+1000,
+25,
+1
+],
+[
+"lunch maastricht",
+1000,
+1,
+1
+],
+[
+"lunchen in maastricht",
+300,
+10,
+1
+]
+]
+],
+[
+"Keuken en gelegenheid",
+[
+[
+"tapas maastricht",
+1400,
+20,
+1
+],
+[
+"shared dining maastricht",
+250,
+30,
+1
+],
+[
+"vegetarisch restaurant maastricht",
+200,
+1,
+1
+],
+[
+"kerstdiner maastricht",
+150,
+null,
+0
+]
+]
+],
+[
+"Borrel, wijn en terras",
+[
+[
+"wijnbar maastricht",
+250,
+35,
+1
+],
+[
+"cocktailbar maastricht",
+150,
+45,
+1
+],
+[
+"terras maastricht",
+150,
+1,
+1
+]
+]
+]
+],
+"merk": [
+"luster maastricht",
+900,
+10,
+0
+]
+}

@@ -2,16 +2,24 @@
 
 Generator voor het pdf-rapport van de AI Visibility Scan. Per scan een map met de data van de peildatum, de template en het gegenereerde rapport.
 
-Dit is de werkversie voor de eerste scan (Rutten x Welling Advocaten). In fase 3 en 4 komt de scan in het portaal: de meting via de Ahrefs-koppeling en het rapport in het klantportaal.
+Scans tot nu toe:
+
+| Map | Klant | Brand Radar-rapport |
+|---|---|---|
+| `rutten-x-welling-2026-12-03` | Rutten x Welling Advocaten, Heerlen | `01a23aed-9eaf-7ba8-9219-aab919988a21` |
+| `luster-2026-12-03` | Luster, restaurant aan het Vrijthof, Maastricht | `01a23b60-dfc2-7e00-a990-683f3d2f5665` |
+
+Elke map heeft dezelfde generator; per klant verschillen de namen en vragen bovenin `maak.py`, de teksten in `rapport.html` en de data. In fase 3 en 4 komt de scan in het portaal: de meting via de Ahrefs-koppeling en het rapport in het klantportaal.
 
 ## Inhoud van een scanmap
 
 | Bestand | Wat |
 |---|---|
 | `rows.json` | Alle antwoorden op de eigen vragen (vraag, platform, tags, antwoord, bronnen, genoemde merken) van de peildatum |
-| `regio.json` | De vergelijkingsvragen voor Amsterdam en Utrecht |
+| `regio.json` | De vergelijkingsvragen voor Amsterdam en Utrecht (alleen Rutten x Welling) |
 | `chatgpt.json` | Maandelijks zoekvolume van "chatgpt" in Google, Nederland |
 | `zoekdata.json` | Zoekvolume, prijs per klik (dollarcent) en AI-antwoord voor de zoekopdrachten op de Google-pagina |
+| `reviews.json` | Google-reviews van de vergeleken zaken (alleen Luster; bij Rutten x Welling staan ze in `rapport.html`) |
 | `logopaden.json` | Logo's van ChatGPT en Claude (uit de website) |
 | `maak.py` + `extra.py` | Bouwen `out.html` uit `rapport.html` en `stijl.css` |
 | `pdf.js` | Drukt `out.html` af naar twee pdf's (Playwright, A4): de schermversie en een printversie met witte achtergrond |
