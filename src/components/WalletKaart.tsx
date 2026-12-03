@@ -16,6 +16,7 @@ export function WalletKaart({
   ondertitel,
   status,
   negatief = false,
+  label = 'Resterend budget',
 }: {
   organisatie: string
   /** Voor schermlezers; niet op de pas zelf. */
@@ -24,6 +25,8 @@ export function WalletKaart({
   ondertitel?: string
   status?: string
   negatief?: boolean
+  /** De regel klein boven het bedrag. */
+  label?: string
 }) {
   const kaart = useRef<HTMLDivElement>(null)
 
@@ -90,7 +93,8 @@ export function WalletKaart({
 
           {/* Alleen het budget, groot, waar op het doek de slogan staat. */}
           <div className="absolute bottom-5 left-5 right-14 sm:bottom-6 sm:left-6">
-            <p className={`tabular mt-1 text-[34px] font-normal leading-none tracking-[-0.02em] sm:text-[44px] ${negatief ? 'text-[#FFD0CC]' : ''}`}>{saldo}</p>
+            <p className="text-xs text-white/75">{label}</p>
+            <p className={`tabular mt-1.5 text-[34px] font-normal leading-none tracking-[-0.02em] sm:text-[44px] ${negatief ? 'text-[#FFD0CC]' : ''}`}>{saldo}</p>
             {status && <span className="mt-2 inline-block rounded-full bg-white/20 px-2.5 py-0.5 text-xs backdrop-blur">{status}</span>}
           </div>
 
