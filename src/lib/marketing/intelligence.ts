@@ -135,7 +135,7 @@ export async function koppelIntelligence(
     const domein = domeinVan(g.website ?? org.website)
     const set = await zorgVoorMeetset(tx, org.id, {
       naam: org.name,
-      merknamen: merknamenVoor(g.bedrijf ?? org.name, domein).concat(g.bedrijf && g.bedrijf !== org.name ? [org.name] : []),
+      merknamen: merknamenVoor(g.bedrijf ?? org.name, domein, a.antwoorden.naamvarianten).concat(g.bedrijf && g.bedrijf !== org.name ? [org.name] : []),
       concurrenten: alle,
     })
 

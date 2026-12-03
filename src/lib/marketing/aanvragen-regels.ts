@@ -264,6 +264,9 @@ const VRAAG_NAAM: Record<string, string> = {
   plaats: 'Gevestigd in', marketing_nu: 'Nu al bezig met', wie_nu: 'Marketing gedaan door', budget: 'Marketingbudget per maand',
   ambitie: 'Over een jaar', belemmering: 'Wat tegenhoudt', start: 'Wil beginnen', beslisser: 'Beslisser', bron: 'Gevonden via',
   telefoon: 'Telefoon', concurrenten: 'Concurrenten', tool: 'Tool', richting: 'Richting', doel: 'Doel',
+  // De intake voor de AI-scan (Intelligence).
+  naamvarianten: 'Ook bekend als', aanbod: 'Aanbod (belangrijkste eerst)', doelgroep: 'Werkt vooral voor',
+  werkgebied: 'Ook gevonden worden in', onderscheid: 'Onderscheidend',
 }
 export function vraagNaam(sleutel: string): string {
   if (VRAAG_NAAM[sleutel]) return VRAAG_NAAM[sleutel]

@@ -64,6 +64,13 @@ test('naam uit een domein, website met https', () => {
   assert.deepEqual(merknamenVoor('Hotel Zuid', 'hotelzuid.nl'), ['Hotel Zuid', 'hotelzuid.nl'])
   assert.deepEqual(merknamenVoor('jan@hotelzuid.nl', null), [])
   assert.deepEqual(merknamenVoor('x.nl', 'X.nl'), ['x.nl'])
+
+  // Andere namen uit de intake: regels, komma's en puntkomma's; geen dubbelingen, geen losse letters.
+  assert.deepEqual(
+    merknamenVoor('Rutten x Welling Advocaten', 'ruttenwelling.nl', 'Rutten Welling, Rutten & Welling;\nrutten welling\nR'),
+    ['Rutten x Welling Advocaten', 'ruttenwelling.nl', 'Rutten Welling', 'Rutten & Welling'],
+  )
+  assert.deepEqual(merknamenVoor('Hotel Zuid', null, ['geen tekst']), ['Hotel Zuid'])
 })
 
 test('klantaccount: een collega, een geblokkeerd account en een ander bedrijf worden niet geraakt', () => {
