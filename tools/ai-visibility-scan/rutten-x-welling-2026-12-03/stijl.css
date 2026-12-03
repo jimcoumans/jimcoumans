@@ -225,8 +225,8 @@ table.reviews td { padding: 1.2mm 1.5mm; }
 .kansen.kort .labels .label { margin-left: 0; justify-self: start; }
 .kansen.kort > li { padding-top: var(--pad-s); padding-bottom: var(--pad-s); }
 .kansen.kort > li::before { top: calc(var(--pad-s) - 0.25mm); }
-.label.samen { background: var(--blauw); color: #FFFFFF; }
-.label.jr { background: var(--paars); color: #FFFFFF; }
+.label.samen { background: var(--paars); color: #FFFFFF; }
+.label.jr { background: var(--blauw); color: #FFFFFF; }
 .kansen:not(.kort) .labels { display: block; margin: 0.6mm 0 1.6mm; }
 .kansen:not(.kort) .labels .label:first-child { margin-left: 0; }
 .kansen .factor { font-size: var(--t-micro); color: var(--zacht); margin-left: 2mm; vertical-align: 0.6mm; }
