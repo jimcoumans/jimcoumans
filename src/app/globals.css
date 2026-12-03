@@ -149,3 +149,22 @@ button.border {
     animation-duration: 0.01ms !important;
   }
 }
+
+/* De wallet als pas (WalletKaart.tsx): een verloop in de blauwtrap dat langzaam beweegt. */
+.jr-pas-verloop {
+  background:
+    radial-gradient(60% 80% at 15% 10%, #4da3ff 0%, transparent 60%),
+    radial-gradient(70% 90% at 90% 100%, #0857c3 0%, transparent 65%),
+    radial-gradient(50% 60% at 80% 15%, #7cb8ff 0%, transparent 70%),
+    linear-gradient(135deg, #007aff 0%, #005cbf 55%, #003967 100%);
+  background-size: 160% 160%;
+  animation: jr-pas 14s ease-in-out infinite alternate;
+}
+@keyframes jr-pas {
+  from { background-position: 0% 0%; }
+  to { background-position: 100% 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jr-pas-verloop { animation: none; }
+  .jr-pas { transform: none !important; }
+}
