@@ -15,16 +15,16 @@ g = [f'<svg viewBox="0 0 {W} {H}" xmlns="http://www.w3.org/2000/svg" font-family
      '<linearGradient id="ln" x1="0" x2="1"><stop offset="0" stop-color="#007AFF"/><stop offset="1" stop-color="#AF52DE"/></linearGradient></defs>']
 for v in [0, 2.5e6, 5e6, 7.5e6, 10e6]:
     g.append(f'<line x1="{L}" x2="{W-R}" y1="{Y(v):.1f}" y2="{Y(v):.1f}" stroke="#E5E5EA" stroke-width="1"/>')
-    g.append(f'<text x="{L-6}" y="{Y(v)+3:.1f}" font-size="8.5" fill="#6E6E73" text-anchor="end">{"0" if v==0 else nl(v/1e6, 1 if v%1e6 else 0)+" mln"}</text>')
+    g.append(f'<text x="{L-6}" y="{Y(v)+3:.1f}" font-size="8.8" fill="#6E6E73" text-anchor="end">{"0" if v==0 else nl(v/1e6, 1 if v%1e6 else 0)+" mln"}</text>')
 for i, (m, _) in enumerate(serie):
     if m.endswith('-01'):
-        g.append(f'<text x="{X(i):.1f}" y="{H-8}" font-size="8.5" fill="#6E6E73" text-anchor="middle">{m[:4]}</text>')
+        g.append(f'<text x="{X(i):.1f}" y="{H-8}" font-size="8.8" fill="#6E6E73" text-anchor="middle">{m[:4]}</text>')
         g.append(f'<line x1="{X(i):.1f}" x2="{X(i):.1f}" y1="{H-B}" y2="{H-B+3}" stroke="#C8C8CD"/>')
 g.append(f'<polygon points="{X(0):.1f},{Y(0):.1f} {pts} {X(len(serie)-1):.1f},{Y(0):.1f}" fill="url(#vl)"/>')
 g.append(f'<polyline points="{pts}" fill="none" stroke="url(#ln)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>')
 lx, ly = X(len(serie)-1), Y(serie[-1][1])
 g.append(f'<circle cx="{lx:.1f}" cy="{ly:.1f}" r="3.5" fill="#AF52DE" stroke="#fff" stroke-width="2"/>')
-g.append(f'<text x="{lx+8:.1f}" y="{ly-2:.1f}" font-size="10" fill="#1D1D1F">{nl(serie[-1][1]/1e6)} mln</text><text x="{lx+8:.1f}" y="{ly+10:.1f}" font-size="8" fill="#6E6E73">nov 2026</text>')
+g.append(f'<text x="{lx+8:.1f}" y="{ly-2:.1f}" font-size="10.4" fill="#1D1D1F">{nl(serie[-1][1]/1e6)} mln</text><text x="{lx+8:.1f}" y="{ly+10:.1f}" font-size="8.8" fill="#6E6E73">nov 2026</text>')
 g.append(f'<circle cx="{X(0):.1f}" cy="{Y(0):.1f}" r="3" fill="#007AFF" stroke="#fff" stroke-width="1.5"/>')
 pass  # label bij de start weggelaten: staat in de ondertitel
 g.append('</svg>')
@@ -44,9 +44,9 @@ def paren(data, mxv=80, W=255, H=150):
             x = cx - bw - gap/2 if j == 0 else cx + gap/2
             h = (yb - T) * v / mxv
             o.append(f'<path d="M{x:.1f},{yb} V{yb-h+2:.1f} Q{x:.1f},{yb-h:.1f} {x+2:.1f},{yb-h:.1f} H{x+bw-2:.1f} Q{x+bw:.1f},{yb-h:.1f} {x+bw:.1f},{yb-h+2:.1f} V{yb} Z" fill="{kl}"/>')
-            o.append(f'<text x="{x+bw/2:.1f}" y="{yb-h-3:.1f}" font-size="{7.5 if j==0 else 8.5}" fill="{"#6E6E73" if j==0 else "#1D1D1F"}" text-anchor="middle">{nl(v,0)}%</text>')
+            o.append(f'<text x="{x+bw/2:.1f}" y="{yb-h-3:.1f}" font-size="8.9" fill="{"#6E6E73" if j==0 else "#1D1D1F"}" text-anchor="middle">{nl(v,0)}%</text>')
         for k, regel in enumerate(lab.split('|')):
-            o.append(f'<text x="{cx:.1f}" y="{yb+11+k*9}" font-size="7.8" fill="#6E6E73" text-anchor="middle">{regel}</text>')
+            o.append(f'<text x="{cx:.1f}" y="{yb+11+k*9}" font-size="8.9" fill="#6E6E73" text-anchor="middle">{regel}</text>')
     o.append('</svg>')
     return '\n'.join(o)
 EXTRA['grafiek_personen'] = paren([('Iedereen|12+', 41.4, 53.7), ('35 tot 45|jaar', 51.4, 66.9), ('45 tot 55|jaar', 46.4, 60.1), ('55 tot 65|jaar', 25.9, 43.2), ('65 tot 75|jaar', 11.0, 22.3)])
@@ -158,9 +158,9 @@ def _venn():
         o.append(f'<rect x="{x-5:.1f}" y="{y-5:.1f}" width="10" height="10" fill="#FFFFFF"/>')
     o.append(f'<rect x="{cx-8:.1f}" y="{cy-8:.1f}" width="16" height="16" fill="#FFFFFF"/>')
     ax, ay = C['AI']; sx, sy = C['Social']; ex, ey = C['Search']
-    o.append(f'<text x="{ax:.1f}" y="{ay-r+34:.1f}" font-size="17" fill="#FFFFFF" fill-opacity=".9" text-anchor="middle">AI</text>')
-    o.append(f'<text x="{sx-r*0.5:.1f}" y="{sy+r*0.32:.1f}" font-size="17" fill="#FFFFFF" fill-opacity=".9" text-anchor="middle">Social</text>')
-    o.append(f'<text x="{ex+r*0.5:.1f}" y="{ey+r*0.32:.1f}" font-size="17" fill="#FFFFFF" fill-opacity=".9" text-anchor="middle">Search</text>')
+    o.append(f'<text x="{ax:.1f}" y="{ay-r+34:.1f}" font-size="18.2" fill="#FFFFFF" fill-opacity=".9" text-anchor="middle">AI</text>')
+    o.append(f'<text x="{sx-r*0.5:.1f}" y="{sy+r*0.32:.1f}" font-size="18.2" fill="#FFFFFF" fill-opacity=".9" text-anchor="middle">Social</text>')
+    o.append(f'<text x="{ex+r*0.5:.1f}" y="{ey+r*0.32:.1f}" font-size="18.2" fill="#FFFFFF" fill-opacity=".9" text-anchor="middle">Search</text>')
     o.append('</svg>')
     return ''.join(o)
 EXTRA['venn'] = _venn()
@@ -233,8 +233,8 @@ def _sterrenbeeld():
     for r, op in ((62, .10), (54, .16), (47, .25)):
         o.append(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="#7CB8FF" fill-opacity="{op}"/>')
     o.append(f'<circle cx="{cx}" cy="{cy}" r="41" fill="url(#orb)"/>')
-    o.append(f'<text x="{cx}" y="{cy-1}" font-size="19" fill="#FFFFFF" text-anchor="middle">AI</text>')
-    o.append(f'<text x="{cx}" y="{cy+15}" font-size="10.5" fill="#FFFFFF" fill-opacity=".9" text-anchor="middle" font-weight="300">Visibility</text>')
+    o.append(f'<text x="{cx}" y="{cy-1}" font-size="17.1" fill="#FFFFFF" text-anchor="middle">AI</text>')
+    o.append(f'<text x="{cx}" y="{cy+15}" font-size="11.3" fill="#FFFFFF" fill-opacity=".9" text-anchor="middle" font-weight="300">Visibility</text>')
     for x, y, hoek, n, s in pts:
         o.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="11" fill="none" stroke="#FFFFFF" stroke-opacity=".3"/>')
         o.append(f'<rect x="{x-5:.1f}" y="{y-5:.1f}" width="10" height="10" fill="#FFFFFF"/>')
@@ -244,8 +244,8 @@ def _sterrenbeeld():
             tx, anchor = x + 20, 'start'
         else:
             tx, anchor = x - 20, 'end'
-        o.append(f'<text x="{tx:.1f}" y="{y-1:.1f}" font-size="14" fill="#FFFFFF" text-anchor="{anchor}">{n}</text>')
-        o.append(f'<text x="{tx:.1f}" y="{y+13:.1f}" font-size="9.5" fill="#A9C9F5" text-anchor="{anchor}" font-weight="300">{s}</text>')
+        o.append(f'<text x="{tx:.1f}" y="{y-1:.1f}" font-size="13.8" fill="#FFFFFF" text-anchor="{anchor}">{n}</text>')
+        o.append(f'<text x="{tx:.1f}" y="{y+13:.1f}" font-size="9.6" fill="#A9C9F5" text-anchor="{anchor}" font-weight="300">{s}</text>')
     o.append('</svg>')
     return ''.join(o)
 EXTRA['factoren'] = _sterrenbeeld()
@@ -272,7 +272,7 @@ for _i, _n in enumerate(ICOON):
     EXTRA['sq_' + _n] = squircle_html(_n, _i)
 
 def _sterrenbeeld2():
-    W, H = 640, 300; cx, cy = 320, 150; rx, ry = 218, 108
+    W, H = 640, 300; cx, cy = 320, 150; rx, ry = 200, 108
     knopen = [(-90, 'Expertise', 'Content'), (-30, 'Techniek', 'Gestructureerde gegevens'), (30, 'Vindbaarheid', 'SEO'),
               (90, 'Autoriteit', 'Externe bronnen'), (150, 'Reputatie', 'Reviews'), (-150, 'Identiteit', 'Bedrijfsgegevens')]
     rnd = random.Random(11)
@@ -292,8 +292,8 @@ def _sterrenbeeld2():
     for r, op in ((62, .10), (54, .16), (47, .25)):
         o.append(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="#7CB8FF" fill-opacity="{op}"/>')
     o.append(f'<circle cx="{cx}" cy="{cy}" r="41" fill="url(#orb)"/>')
-    o.append(f'<text x="{cx}" y="{cy-1}" font-size="19" fill="#FFFFFF" text-anchor="middle">AI</text>')
-    o.append(f'<text x="{cx}" y="{cy+15}" font-size="10.5" fill="#FFFFFF" fill-opacity=".9" text-anchor="middle" font-weight="300">Visibility</text>')
+    o.append(f'<text x="{cx}" y="{cy-1}" font-size="17.1" fill="#FFFFFF" text-anchor="middle">AI</text>')
+    o.append(f'<text x="{cx}" y="{cy+15}" font-size="11.3" fill="#FFFFFF" fill-opacity=".9" text-anchor="middle" font-weight="300">Visibility</text>')
     S = 30
     for x, y, hoek, n, s in pts:
         o.append(f'<path d="{squircle_pad(S, x-S/2, y-S/2)}" fill="#0E4C86" stroke="#FFFFFF" stroke-opacity=".5" stroke-width="1"/>')
@@ -302,8 +302,8 @@ def _sterrenbeeld2():
             tx, anchor = x + 24, 'start'
         else:
             tx, anchor = x - 24, 'end'
-        o.append(f'<text x="{tx:.1f}" y="{y-1:.1f}" font-size="14" fill="#FFFFFF" text-anchor="{anchor}">{n}</text>')
-        o.append(f'<text x="{tx:.1f}" y="{y+13:.1f}" font-size="9.5" fill="#A9C9F5" text-anchor="{anchor}" font-weight="300">{s}</text>')
+        o.append(f'<text x="{tx:.1f}" y="{y-1:.1f}" font-size="13.8" fill="#FFFFFF" text-anchor="{anchor}">{n}</text>')
+        o.append(f'<text x="{tx:.1f}" y="{y+13:.1f}" font-size="9.6" fill="#A9C9F5" text-anchor="{anchor}" font-weight="300">{s}</text>')
     o.append('</svg>')
     return ''.join(o)
 EXTRA['factoren'] = _sterrenbeeld2()
