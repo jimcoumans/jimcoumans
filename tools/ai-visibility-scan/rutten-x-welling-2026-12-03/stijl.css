@@ -202,3 +202,18 @@ table.reviews td { padding: 1.2mm 1.5mm; }
   .omslag .kerncijfers span, .ai-logo .tegel { background: #FFFFFF; border: 1px solid #DCDDE1; }
   tr.groep td { background: #F6F7F8; }
 }
+
+/* management summary */
+.ms-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); margin: var(--blok) 0 0; }
+.ms-grid .vlak { margin: 0; }
+.ms-grid h3 { margin: 0 0 2mm; }
+.ms-grid .lijst { margin: 0; font-size: var(--t-kaarttekst); color: var(--zacht); }
+.ms-grid .lijst li:last-child { margin-bottom: 0; }
+.kansen.twee { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(4, auto); grid-auto-flow: column; gap: var(--stapel) var(--gap); }
+.kansen.twee > li { margin: 0; }
+.ms-verder { margin-top: 0; }
+.ms-verder .kaart b { display: block; font-size: var(--t-kaart); }
+.ms-verder .kaart .wat { margin-top: 1mm; }
+.kansen.twee .labels { display: block; margin: 0 0 1.2mm; }
+.kansen.twee .labels .label:first-child { margin-left: 0; }
+.nb { white-space: nowrap; }
