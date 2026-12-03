@@ -3,9 +3,10 @@
 import { useEffect, useRef } from 'react'
 
 /* De wallet als pas (december 2026): het principe van een bewegende kaart,
-   helemaal in de huisstijl. De kaart kantelt mee met de muis (of met de
-   telefoon), een lichtglans volgt de wijzer, en het verloop in de blauwtrap
-   beweegt langzaam. Bij "minder beweging" staat hij stil. Alleen de vorm is
+   in de stijl van het James Robinson-doek: zilverblauw met donkere vormen en
+   korrel, linksboven James Robinson Wallet, rechtsboven het beeldmerk, groot
+   het mediabudget en rechts verticaal in lime de klant. De kaart kantelt mee
+   met de muis (of de telefoon) en een glans volgt de wijzer. Bij "minder beweging" staat hij stil. Alleen de vorm is
    nieuw; alle cijfers komen uit de wallet. */
 
 export function WalletKaart({
@@ -65,38 +66,37 @@ export function WalletKaart({
         ref={kaart}
         className="jr-pas relative aspect-[1.586/1] w-full max-w-[420px] select-none overflow-hidden rounded-[18px] text-white shadow-[0_24px_60px_-18px_rgba(0,57,103,0.55)] transition-transform duration-300 ease-out [transform:rotateX(var(--rx,0deg))_rotateY(var(--ry,0deg))] [transform-style:preserve-3d]"
       >
-        {/* Het verloop in de blauwtrap, dat langzaam beweegt. */}
+        {/* De stijl van het James Robinson-doek: zilverblauw, donkere vormen en korrel. */}
         <div aria-hidden className="jr-pas-verloop absolute inset-0" />
-        {/* Een plooi van licht, zoals zijde. */}
-        <div aria-hidden className="absolute -inset-1/4 bg-[linear-gradient(115deg,transparent_38%,rgba(255,255,255,0.22)_48%,transparent_58%)] mix-blend-soft-light" />
+        <div aria-hidden className="jr-pas-korrel absolute inset-0" />
         {/* De glans die de wijzer volgt. */}
-        <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_var(--gx,50%)_var(--gy,30%),rgba(255,255,255,0.35),transparent_45%)] mix-blend-overlay" />
+        <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_var(--gx,50%)_var(--gy,30%),rgba(255,255,255,0.28),transparent_45%)] mix-blend-soft-light" />
         {/* Glazen rand. */}
-        <div aria-hidden className="pointer-events-none absolute inset-0 rounded-[18px] ring-1 ring-inset ring-white/30" />
+        <div aria-hidden className="pointer-events-none absolute inset-0 rounded-[18px] ring-1 ring-inset ring-white/25" />
 
-        <div className="relative flex h-full flex-col justify-between p-5 sm:p-6">
+        <div className="relative h-full p-5 sm:p-6">
+          {/* Linksboven de naam, rechtsboven het beeldmerk. */}
           <div className="flex items-start justify-between gap-3">
             <span className="inline-flex items-baseline gap-2 leading-none">
-              <span className="text-[15px] font-bold tracking-tight">James Robinson</span>
-              <span className="text-xs text-white/75">Wallet</span>
+              <span className="text-[14px] font-normal tracking-tight">James Robinson</span>
+              <span className="text-xs text-white/70">Wallet</span>
             </span>
-            {/* Geen chip: een stip die zachtjes ademt, als teken dat de wallet leeft. */}
-            <span aria-hidden className="relative mt-1 flex h-2.5 w-2.5">
-              <span className="absolute inset-0 animate-ping rounded-full bg-white/60 motion-reduce:animate-none" />
-              <span className="relative h-2.5 w-2.5 rounded-full bg-white" />
-            </span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/wallet/beeldmerk-wit.png" alt="" className="h-8 w-auto sm:h-9" />
           </div>
 
-          <div>
+          {/* Het budget, groot, waar op het doek de slogan staat. */}
+          <div className="absolute bottom-5 left-5 right-14 sm:bottom-6 sm:left-6">
             <p className="text-xs text-white/75">{walletNaam}</p>
-            <p className={`tabular mt-1 text-3xl font-bold tracking-tight sm:text-4xl ${negatief ? 'text-[#FFD0CC]' : ''}`}>{saldo}</p>
-            <p className="mt-1 text-xs text-white/75">{ondertitel}</p>
+            <p className={`tabular mt-1 text-[34px] font-normal leading-none tracking-[-0.02em] sm:text-[44px] ${negatief ? 'text-[#FFD0CC]' : ''}`}>{saldo}</p>
+            <p className="mt-2 text-xs text-white/75">{ondertitel}</p>
+            {status && <span className="mt-2 inline-block rounded-full bg-white/20 px-2.5 py-0.5 text-xs backdrop-blur">{status}</span>}
           </div>
 
-          <div className="flex items-end justify-between gap-3 text-[13px]">
-            <span className="truncate text-white/90">{organisatie}</span>
-            {status && <span className="shrink-0 rounded-full bg-white/20 px-2.5 py-0.5 text-xs backdrop-blur">{status}</span>}
-          </div>
+          {/* Rechts, verticaal in lime: de klant. */}
+          <span className="absolute bottom-5 right-4 whitespace-nowrap text-[13px] tracking-[0.02em] text-[#DDE180] [writing-mode:vertical-rl] rotate-180 sm:bottom-6 sm:right-5 sm:text-[15px]">
+            {organisatie}
+          </span>
         </div>
       </div>
     </div>
