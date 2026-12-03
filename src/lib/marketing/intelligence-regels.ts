@@ -96,12 +96,20 @@ export function websiteUrl(website: string | null | undefined): string | null {
   }
 }
 
-/** Hoe het bedrijf in een AI-antwoord kan heten: de naam en het domein. */
-export function merknamenVoor(naam: string | null | undefined, domein: string | null | undefined): string[] {
+/** Zoveel andere namen nemen we hooguit mee: genoeg voor afkortingen en oude namen, te weinig om de meting te vervuilen. */
+export const MAX_NAAMVARIANTEN = 10
+
+/**
+ * Hoe het bedrijf in een AI-antwoord kan heten: de naam, het domein en de
+ * andere namen die de klant opgaf ("Noemen klanten je soms anders?"),
+ * gescheiden door regels, komma's of puntkomma's. Zonder dubbelingen.
+ */
+export function merknamenVoor(naam: string | null | undefined, domein: string | null | undefined, varianten?: unknown): string[] {
+  const extra = typeof varianten === 'string' ? varianten.split(/[\n,;]+/).slice(0, MAX_NAAMVARIANTEN) : []
   const uit: string[] = []
-  for (const x of [naam, domein]) {
-    const t = x?.trim()
-    if (t && !t.includes('@') && !uit.some((u) => u.toLowerCase() === t.toLowerCase())) uit.push(t)
+  for (const x of [naam, domein, ...extra]) {
+    const t = x?.trim().replace(/\s+/g, ' ').slice(0, 100)
+    if (t && t.length >= 2 && !t.includes('@') && !uit.some((u) => u.toLowerCase() === t.toLowerCase())) uit.push(t)
   }
   return uit
 }
