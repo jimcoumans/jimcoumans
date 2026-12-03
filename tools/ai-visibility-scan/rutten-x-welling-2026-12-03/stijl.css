@@ -217,6 +217,14 @@ table.reviews td { padding: 1.2mm 1.5mm; }
 .kansen.kort b { margin: 0; }
 .kansen.kort .labels { white-space: nowrap; }
 .kansen.kort + h3 { margin-top: 6mm; }
-.kansen.kort .labels { display: grid; grid-template-columns: 29mm 25mm; }
+.kansen.kort .labels { display: grid; grid-template-columns: 29mm 27mm; }
 .kansen.kort .labels .label { margin-left: 0; justify-self: start; }
 .kansen.kort > li::before { top: 50%; transform: translateY(-52%); }
+.label.ons { background: var(--nacht); color: #FFFFFF; }
+.kansen:not(.kort) .labels { display: block; margin: 0.4mm 0 1.4mm; }
+.kansen:not(.kort) .labels .label:first-child { margin-left: 0; }
+.kansen .factor { font-size: var(--t-klein); color: var(--zacht); margin-left: 2mm; vertical-align: 0.6mm; }
+.kansen .wij { margin-top: 2mm; padding-left: 3mm; border-left: 0.6mm solid var(--nacht); color: var(--tekst); }
+.kansen .wij b { display: inline; font-size: inherit; margin: 0; }
+.factoren2.mini .f { padding-bottom: 3mm; }
+.factoren2.mini .f p { color: var(--tekst); }
