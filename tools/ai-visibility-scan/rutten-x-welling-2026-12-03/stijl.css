@@ -192,10 +192,13 @@ table.reviews td { padding: 1.2mm 1.5mm; }
 .factoren2 .f span { display: block; font-size: var(--t-klein); color: var(--blauw); margin-bottom: 1.6mm; }
 .factoren2 .f p { margin: 0; font-size: var(--t-kaarttekst); color: var(--zacht); line-height: 1.42; }
 
-/* Printversie: witte pagina's, kaarten met een dunne lijn in plaats van wit op grijs (scheelt inkt). */
-body.print .pagina { background: #FFFFFF; }
-body.print .pagina::before { display: none; }
-body.print .vlak, body.print .kaart, body.print .grafiek, body.print .pad2, body.print .factoren2,
-body.print .kansen > li, body.print .vragen li, body.print .tint { border: 1px solid #DCDDE1; background: #FFFFFF; }
-body.print .omslag .kerncijfers span, body.print .ai-logo .tegel { background: #FFFFFF; border: 1px solid #DCDDE1; }
-body.print tr.groep td { background: #F6F7F8; }
+/* Printversie: witte pagina's, kaarten met een dunne lijn in plaats van wit op grijs (scheelt inkt).
+   Geldt automatisch bij printen vanuit de browser (@media print). De schermversie van de pdf wordt
+   met media 'screen' gemaakt, zodat die de lichtgrijze achtergrond houdt. */
+@media print {
+  .pagina { background: #FFFFFF; }
+  .pagina::before { display: none; }
+  .vlak, .kaart, .grafiek, .pad2, .factoren2, .kansen > li, .vragen li, .tint { border: 1px solid #DCDDE1; background: #FFFFFF; }
+  .omslag .kerncijfers span, .ai-logo .tegel { background: #FFFFFF; border: 1px solid #DCDDE1; }
+  tr.groep td { background: #F6F7F8; }
+}

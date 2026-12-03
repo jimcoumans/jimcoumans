@@ -37,3 +37,12 @@ Het contactadres komt uit `ADMIN_EMAILS` in `.env.local` (of het pad in `SCAN_EN
 ## Herhaalscan
 
 Na 60 dagen dezelfde vragen langs dezelfde meetlat: is Rutten x Welling teruggevallen, of zijn concurrenten gestegen? Daarvoor staat een geplande taak op 5 februari 2027.
+
+## Scherm en print
+
+Dezelfde HTML werkt voor beide:
+
+- **Op het scherm** (browser of portaal): de lichtgrijze versie met witte kaarten.
+- **Bij printen** (`@media print`): witte pagina's en kaarten met een dunne lijn, zodat de printer niet leegloopt.
+
+`pdf.js` maakt de schermversie met media `screen` en de printversie met media `print`. In het portaal (fase 4) tonen we de HTML of de schermversie, met daarnaast een printknop of de download van de printversie.
