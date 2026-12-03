@@ -5,7 +5,7 @@ import { useEffect, useRef } from 'react'
 /* De wallet als pas (december 2026): het principe van een bewegende kaart,
    in de stijl van het James Robinson-doek: zilverblauw met donkere vormen en
    korrel, linksboven James Robinson Wallet, rechtsboven het beeldmerk, groot
-   het mediabudget en rechts verticaal in lime de klant. De kaart kantelt mee
+   het budget voor ons werk (niet het advertentiebudget) en rechts verticaal in lime de klant. De kaart kantelt mee
    met de muis (of de telefoon) en een glans volgt de wijzer. Bij "minder beweging" staat hij stil. Alleen de vorm is
    nieuw; alle cijfers komen uit de wallet. */
 
@@ -18,9 +18,10 @@ export function WalletKaart({
   negatief = false,
 }: {
   organisatie: string
+  /** Voor schermlezers; niet op de pas zelf. */
   walletNaam: string
   saldo: string
-  ondertitel: string
+  ondertitel?: string
   status?: string
   negatief?: boolean
 }) {
@@ -64,6 +65,8 @@ export function WalletKaart({
     <div className="[perspective:1200px]">
       <div
         ref={kaart}
+        role="img"
+        aria-label={`${walletNaam}: ${saldo}${ondertitel ? `, ${ondertitel}` : ''}. ${organisatie}`}
         className="jr-pas relative aspect-[1.586/1] w-full max-w-[420px] select-none overflow-hidden rounded-[18px] text-white shadow-[0_24px_60px_-18px_rgba(0,57,103,0.55)] transition-transform duration-300 ease-out [transform:rotateX(var(--rx,0deg))_rotateY(var(--ry,0deg))] [transform-style:preserve-3d]"
       >
         {/* De stijl van het James Robinson-doek: zilverblauw, donkere vormen en korrel. */}
@@ -85,11 +88,9 @@ export function WalletKaart({
             <img src="/wallet/beeldmerk-wit.png" alt="" className="h-8 w-auto sm:h-9" />
           </div>
 
-          {/* Het budget, groot, waar op het doek de slogan staat. */}
+          {/* Alleen het budget, groot, waar op het doek de slogan staat. */}
           <div className="absolute bottom-5 left-5 right-14 sm:bottom-6 sm:left-6">
-            <p className="text-xs text-white/75">{walletNaam}</p>
             <p className={`tabular mt-1 text-[34px] font-normal leading-none tracking-[-0.02em] sm:text-[44px] ${negatief ? 'text-[#FFD0CC]' : ''}`}>{saldo}</p>
-            <p className="mt-2 text-xs text-white/75">{ondertitel}</p>
             {status && <span className="mt-2 inline-block rounded-full bg-white/20 px-2.5 py-0.5 text-xs backdrop-blur">{status}</span>}
           </div>
 

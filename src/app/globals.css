@@ -153,25 +153,19 @@ button.border {
 /* De wallet als pas (WalletKaart.tsx), in de stijl van het James Robinson-doek:
    zilverblauw met zachte, donkere vormen en een fijne korrel. Alles in CSS. */
 .jr-pas-verloop {
-  background:
-    radial-gradient(34% 48% at 20% 8%, #070c12 0%, rgba(7, 12, 18, 0.85) 30%, transparent 68%),
-    radial-gradient(50% 55% at 96% 100%, #05090e 0%, rgba(5, 9, 14, 0.85) 35%, transparent 70%),
-    radial-gradient(18% 26% at 92% 6%, #4c7294 0%, rgba(76, 114, 148, 0.7) 40%, transparent 72%),
-    radial-gradient(55% 22% at 30% 78%, rgba(20, 35, 50, 0.85) 0%, transparent 70%),
-    radial-gradient(40% 30% at 62% 38%, rgba(225, 232, 240, 0.9) 0%, transparent 70%),
-    radial-gradient(45% 30% at 8% 70%, rgba(200, 210, 222, 0.8) 0%, transparent 70%),
-    linear-gradient(130deg, #b9c4d0 0%, #6f8297 38%, #23364a 62%, #9fb0c2 100%);
-  background-size: 130% 130%;
+  /* Het echte James Robinson-doek, met de korrel er al in. */
+  background: #23364a url('/wallet/doek.jpg') center / cover no-repeat;
+  transform: scale(1.06);
   animation: jr-pas 18s ease-in-out infinite alternate;
 }
 .jr-pas-korrel {
-  opacity: 0.35;
+  opacity: 0.12;
   mix-blend-mode: overlay;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='k'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.2' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23k)'/%3E%3C/svg%3E");
 }
 @keyframes jr-pas {
-  from { background-position: 0% 0%; }
-  to { background-position: 100% 60%; }
+  from { transform: scale(1.06) translate(-1.5%, -1%); }
+  to { transform: scale(1.06) translate(1.5%, 1%); }
 }
 @media (prefers-reduced-motion: reduce) {
   .jr-pas-verloop { animation: none; }
