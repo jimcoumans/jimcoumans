@@ -10,7 +10,7 @@ import { formatCents } from '@/lib/money'
 import { leesIntelligence } from '@/lib/marketing/intelligence'
 import { IntelligenceStart } from '@/components/IntelligenceStart'
 import { klantPrijzen } from '@/lib/klantniveau-db'
-import { niveauInfo, pasKleur } from '@/lib/klantniveau'
+import { niveauInfo, pasKleur, programmaGestart } from '@/lib/klantniveau'
 
 /**
  * Netlify kapt een functie standaard na tien seconden af. Deze pagina haalt
@@ -31,8 +31,8 @@ export default async function HomePage() {
 
   const [retainerWallet, prijzen] = await Promise.all([
     leesPortaalRetainerWallet(organizationId),
-    // De pas krijgt de kleur van het klantniveau. Lukt dat niet, dan gewoon blauw.
-    klantPrijzen(organizationId).catch(() => null),
+    // De pas krijgt de kleur van het klantniveau, vanaf 1 januari 2027. Lukt dat niet, dan gewoon blauw.
+    programmaGestart() ? klantPrijzen(organizationId).catch(() => null) : Promise.resolve(null),
   ])
   const pas = {
     organisatie: organisatieNaam,

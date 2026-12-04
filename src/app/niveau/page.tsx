@@ -5,7 +5,7 @@ import { AppShell } from '@/components/AppShell'
 import { WalletKaart } from '@/components/WalletKaart'
 import { NiveauBalk } from '@/components/NiveauBalk'
 import { klantPrijzen } from '@/lib/klantniveau-db'
-import { niveauInfo, pasKleur, VOLGORDE } from '@/lib/klantniveau'
+import { niveauInfo, pasKleur, programmaGestart, VOLGORDE } from '@/lib/klantniveau'
 import { formatEuro } from '@/lib/money'
 
 export const metadata: Metadata = { title: 'Mijn niveau' }
@@ -22,6 +22,8 @@ export default async function NiveauPage() {
   if (portaal.status === 'geen_sessie') redirect('/login')
   if (portaal.status === 'team') redirect('/beheer/klantniveaus')
   const { user, organizationId, organisatieNaam, meekijken } = portaal
+  // Voor 1 januari 2027 bestaat de pagina voor klanten nog niet.
+  if (!programmaGestart()) redirect('/')
 
   const p = await klantPrijzen(organizationId)
   const info = niveauInfo(p.niveau, p.niveaus)

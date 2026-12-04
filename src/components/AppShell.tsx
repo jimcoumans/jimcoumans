@@ -3,6 +3,7 @@
 import { stopMeekijken } from '@/app/beheer/meekijken-actions'
 import { useState } from 'react'
 import type { SessionUser } from '@/lib/auth'
+import { programmaGestart } from '@/lib/klantniveau'
 
 /* -------------------------------------------------------------------------
    De omlijsting van het portaal: een vaste navigatiekolom links.
@@ -306,7 +307,9 @@ export function AppShell({
   const [open, setOpen] = useState(false)
   // Wie meekijkt, ziet het klantmenu: precies wat de klant ziet.
   const isTeam = (user.role === 'staff' || user.role === 'admin') && !meekijken
-  const klantNav = startLabel ? CLIENT_NAV.map((i) => (i.key === 'wallet' ? { ...i, label: startLabel } : i)) : CLIENT_NAV
+  // Mijn niveau verschijnt op 1 januari 2027, als het programma ingaat.
+  const klantMenu = programmaGestart() ? CLIENT_NAV : CLIENT_NAV.filter((i) => i.key !== 'niveau')
+  const klantNav = startLabel ? klantMenu.map((i) => (i.key === 'wallet' ? { ...i, label: startLabel } : i)) : klantMenu
   const groepen = TEAM_GROEPEN.map((g) => ({
     ...g,
     items: g.items.filter((i) => user.role === 'admin' || !ALLEEN_ADMIN.has(i.key)),

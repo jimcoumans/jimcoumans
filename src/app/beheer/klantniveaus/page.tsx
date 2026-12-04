@@ -4,8 +4,8 @@ import { AppShell } from '@/components/AppShell'
 import { Paneel } from '@/components/Paneel'
 import { ActionForm, Field } from '@/components/ActionForm'
 import { WalletKaart } from '@/components/WalletKaart'
-import { leesNiveaus, niveauTelling, opgehaaldeJaren } from '@/lib/klantniveau-db'
-import { pasKleur } from '@/lib/klantniveau'
+import { leesNiveaus, niveauTelling, opgehaaldeJaren, voorlopigeIndeling } from '@/lib/klantniveau-db'
+import { niveauInfo, pasKleur, programmaGestart, STARTJAAR, volgendNiveau, VOLGORDE } from '@/lib/klantniveau'
 import { datumInNederland } from '@/lib/moneybird/planning'
 import { formatEuro } from '@/lib/money'
 import { formatDate } from '@/lib/dates'
@@ -27,12 +27,16 @@ export default async function KlantniveausPage() {
   const beheerder = user.role === 'admin'
 
   const jaar = Number(datumInNederland(new Date()).slice(0, 4))
-  const [niveaus, jaren, ditJaar, volgendJaar] = await Promise.all([
+  const [niveaus, jaren, ditJaar, volgendJaar, voorlopig] = await Promise.all([
     leesNiveaus(),
     opgehaaldeJaren(),
     niveauTelling(jaar),
     niveauTelling(jaar + 1),
+    voorlopigeIndeling(jaar + 1),
   ])
+  const gestart = programmaGestart()
+  // Alleen klanten met omzet, of een niveau dat niet vanzelf Black Label is.
+  const ingedeeld = (voorlopig ?? []).filter((r) => r.basisOmzetCents > 0 || r.niveau !== 'black_label')
   const ontbrekend = Array.from({ length: jaar - EERSTE_JAAR }, (_, i) => EERSTE_JAAR + i).filter((j) => !jaren.has(j))
 
   return (
@@ -43,6 +47,63 @@ export default async function KlantniveausPage() {
         hun niveau, hun pas en de voortgang op hun pagina Mijn niveau. Advertentiebudget telt niet mee. De korting geldt
         alleen op eigen werk; met automatische incasso komt er 1% bij.
       </p>
+
+      <section className="mb-10">
+        <h2 className="mb-1 px-1 text-[17px]">Indeling {jaar + 1}, voorlopig</h2>
+        <p className="mb-3 px-1 text-[13px] text-gray-600">
+          Op de omzet van {jaar} tot nu, zonder advertentiebudget, per groep opgeteld. Wordt elke nacht bijgewerkt; in de nacht
+          van 31 december op 1 januari wordt het definitief.
+          {!gestart && ` Klanten zien hun niveau vanaf 1 januari ${STARTJAAR}.`}
+        </p>
+        {voorlopig === null ? (
+          <p className="rounded-xl bg-white px-6 py-4 text-sm text-gray-600 shadow-sm">
+            De omzet van {jaar} is nog niet opgehaald. Dat gebeurt vannacht vanzelf, of haal hem hieronder op bij Berekening.
+          </p>
+        ) : (
+          <div className="space-y-4">
+            <ul className="flex flex-wrap gap-2 px-1 text-[13px]">
+              {VOLGORDE.map((n) => (
+                <li key={n} className="rounded-full bg-white px-3 py-1 shadow-sm">
+                  {niveauInfo(n, niveaus).naam} <span className="tabular text-gray-500">{(voorlopig ?? []).filter((r) => r.niveau === n).length}</span>
+                </li>
+              ))}
+            </ul>
+            {[...VOLGORDE].reverse().filter((n) => ingedeeld.some((r) => r.niveau === n)).map((n) => (
+              <div key={n} className="overflow-hidden rounded-xl bg-white shadow-sm">
+                <h3 className="border-b border-gray-150 px-6 py-3 text-[15px]">
+                  {niveauInfo(n, niveaus).naam}{' '}
+                  <span className="text-gray-500">
+                    · {procent(niveauInfo(n, niveaus).kortingHonderdsten)} · {ingedeeld.filter((r) => r.niveau === n).length}
+                  </span>
+                </h3>
+                <table className="w-full text-[13px]">
+                  <thead className="sr-only">
+                    <tr><th>Klant</th><th>Omzet {jaar}</th><th>Volgend niveau</th></tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-150">
+                    {ingedeeld.filter((r) => r.niveau === n).map((r) => {
+                      const volgend = r.handmatig || r.niveau === 'blue' ? null : volgendNiveau(r.basisOmzetCents, r.totaalOmzetCents, niveaus)
+                      return (
+                        <tr key={r.organizationId}>
+                          <td className="px-6 py-2.5">
+                            <a href={`/beheer/klanten/${r.slug}?tab=budget`} className="text-jr-link hover:underline">{r.naam}</a>
+                            {r.groep && <span className="text-gray-500"> · groep {r.groep}</span>}
+                            {r.handmatig && <span className="text-gray-500"> · met de hand</span>}
+                          </td>
+                          <td className="tabular px-3 py-2.5 text-right">{formatEuro(r.basisOmzetCents)}</td>
+                          <td className="hidden px-6 py-2.5 text-right text-gray-500 sm:table-cell">
+                            {volgend && volgend.niveau !== 'blue' ? `nog ${formatEuro(volgend.nogCents)} tot ${niveauInfo(volgend.niveau, niveaus).naam}` : ''}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       <section className="mb-10">
         <h2 className="mb-3 px-1 text-[17px]">De niveaus</h2>
@@ -138,12 +199,14 @@ export default async function KlantniveausPage() {
                 <p className="mt-0.5 text-[13px] text-gray-600">
                   {t.berekendOp || t.handmatig
                     ? `${niveaus.map((n) => `${n.naam} ${t.perNiveau[n.niveau]}`).join(' · ')}${t.handmatig ? ` (${t.handmatig} met de hand)` : ''}`
-                    : j > jaar
-                      ? `Gaat automatisch in de nacht van 31 december op 1 januari.`
-                      : 'Nog niet berekend.'}
+                    : j < STARTJAAR
+                      ? `Het programma begint in ${STARTJAAR}; voor ${j} is er geen niveau.`
+                      : j > jaar
+                        ? `Gaat automatisch in de nacht van 31 december op 1 januari.`
+                        : 'Nog niet berekend.'}
                 </p>
               </div>
-              {beheerder && j === jaar && jaren.has(j - 1) && (
+              {beheerder && j === jaar && j >= STARTJAAR && jaren.has(j - 1) && (
                 <ActionForm action={berekenNiveausActie} submitLabel={t.berekendOp ? 'Opnieuw berekenen' : `Niveaus ${j} berekenen`} resetOnSuccess={false} className="">
                   <input type="hidden" name="jaar" value={j} />
                 </ActionForm>

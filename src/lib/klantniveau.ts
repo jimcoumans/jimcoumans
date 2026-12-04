@@ -22,6 +22,18 @@
      want op de factuur zijn het twee regels op twee grootboekrekeningen.
    ------------------------------------------------------------------------- */
 
+/**
+ * Het programma gaat in op 1 januari 2027, op de omzet van 2026. Daarvoor
+ * zien klanten geen niveau en geen korting; het team ziet wel de voorlopige
+ * indeling. Middernacht in Nederland is 23:00 UTC in de winter.
+ */
+export const STARTJAAR = 2027
+const START = Date.parse('2026-12-31T23:00:00Z')
+
+export function programmaGestart(nu: Date = new Date()): boolean {
+  return nu.getTime() >= START
+}
+
 export type Niveau = 'black_label' | 'brons' | 'zilver' | 'goud' | 'blue'
 
 export type NiveauInstelling = {

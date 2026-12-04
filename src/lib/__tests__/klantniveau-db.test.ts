@@ -153,6 +153,12 @@ test('een groep telt samen: hotel en restaurant van dezelfde eigenaar krijgen é
   assert.equal(l.berekening?.basisOmzetCents, 4_000_000)
   assert.equal(r.omzetDitJaar?.omzetCents, 150_000) // de balk telt de groep
   assert.deepEqual(r.groep?.leden.map((x) => x.naam), ['Groephotel', 'Groeprestaurant'])
+  // Voorlopig voor 2032, op de omzet van 2031 tot nu (samen € 1.500): Black Label.
+  assert.equal(r.verwacht.jaar, 2032)
+  assert.equal(r.verwacht.niveau, 'black_label')
+  const voorlopig = await kn.voorlopigeIndeling(2031)
+  assert.equal(voorlopig?.find((x) => x.organizationId === restaurant!.id)?.groep, 'Groephotel')
+  assert.equal(voorlopig?.find((x) => x.organizationId === restaurant!.id)?.niveau, 'goud')
   assert.equal(l.groep, null)
 
   await kn.zetNiveauGroep(restaurant!.id, null)

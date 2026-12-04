@@ -4,7 +4,7 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { kortingVoor, niveauVoor, prijsVoorKlant, volgendNiveau, type Afspraak } from '../klantniveau'
+import { kortingVoor, niveauVoor, programmaGestart, prijsVoorKlant, volgendNiveau, type Afspraak } from '../klantniveau'
 import { omzetPerContact, uitgeslotenGrootboeken } from '../moneybird/omzet'
 import type { MoneybirdFactuur } from '../moneybird/client'
 
@@ -128,4 +128,9 @@ test('voortgang: de balk loopt per stap, zoals bij print.com', async () => {
     { niveau: 'blue', naam: 'Blue', vanafCents: euro(1_000_000), kortingHonderdsten: 1400 },
   ])
   assert.equal(eigen.opKoersVoor, 'brons')
+})
+
+test('het programma gaat in op 1 januari 2027, Nederlandse tijd', () => {
+  assert.equal(programmaGestart(new Date('2026-12-31T22:59:59Z')), false)
+  assert.equal(programmaGestart(new Date('2026-12-31T23:00:00Z')), true)
 })

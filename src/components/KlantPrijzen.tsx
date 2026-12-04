@@ -33,7 +33,11 @@ export async function KlantPrijzen({
   const [p, bedrijven] = await Promise.all([klantPrijzen(organizationId), beheerder ? listBedrijfsnamen() : Promise.resolve([])])
   const anderen = p.groep?.leden.filter((l) => l.id !== organizationId) ?? []
   const isHoofd = p.groep?.hoofdId === organizationId
-  const info = niveauInfo(p.niveau, p.niveaus)
+  // Voor 1 januari 2027 tonen we de voorlopige indeling voor 2027: daar gaat het om.
+  const toon = p.gestart
+    ? { jaar: p.jaar, niveau: p.niveau, handmatig: !!p.berekening?.handmatig, reden: p.berekening?.reden ?? null }
+    : p.verwacht
+  const info = niveauInfo(toon.niveau, p.niveaus)
   const ids = { organizationId, slug }
   const vanVorigJaar = p.berekening && p.berekening.jaar < p.jaar
 
@@ -45,11 +49,16 @@ export async function KlantPrijzen({
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="text-[15px]">
-                {p.jaar}: <strong className="font-medium">{info.naam}</strong>
-                {p.berekening?.handmatig && <span className="text-gray-500"> · met de hand gezet</span>}
+                {toon.jaar}: <strong className="font-medium">{info.naam}</strong>
+                {!p.gestart && !toon.handmatig && <span className="text-gray-500"> · voorlopig</span>}
+                {toon.handmatig && <span className="text-gray-500"> · met de hand gezet</span>}
               </p>
               <p className="mt-0.5 text-[13px] text-gray-600">
-                {!p.berekening
+                {!p.gestart
+                  ? toon.handmatig
+                    ? toon.reden
+                    : `Op de omzet van ${p.jaar} tot nu${p.groep ? ', samen met de groep' : ''}. Gaat in op 1 januari ${toon.jaar}; klanten zien het vanaf dan.`
+                  : !p.berekening
                   ? `Nog niet berekend voor ${p.jaar}. Tot dan geldt Black Label.`
                   : p.berekening.handmatig
                     ? p.berekening.reden
@@ -60,7 +69,7 @@ export async function KlantPrijzen({
             </div>
             <div className="flex items-start gap-4">
               <div className="text-right">
-                <p className={`tabular text-[15px] ${p.korting.bron === 'afspraak' ? 'text-gray-400 line-through' : ''}`}>
+                <p className={`tabular text-[15px] ${p.afspraak && (p.korting.bron === 'afspraak' || !p.gestart) ? 'text-gray-400 line-through' : ''}`}>
                   {procent(info.kortingHonderdsten)}
                 </p>
                 <p className="text-xs text-gray-500">{p.incasso ? 'plus 1% incasso' : 'op eigen werk'}</p>
@@ -69,23 +78,23 @@ export async function KlantPrijzen({
                 <Paneel
                   knop="Aanpassen"
                   stijl="link"
-                  titel={`Niveau ${p.jaar}`}
+                  titel={`Niveau ${toon.jaar}`}
                   uitleg="Met de hand gezet blijft staan, ook als de niveaus opnieuw worden berekend. Kies 'Zoals berekend' om terug te gaan."
                 >
                   <ActionForm action={zetNiveauActie} submitLabel="Opslaan" resetOnSuccess={false} className="grid gap-4">
                     <input type="hidden" name="organizationId" value={ids.organizationId} />
                     <input type="hidden" name="slug" value={ids.slug} />
-                    <input type="hidden" name="jaar" value={p.jaar} />
+                    <input type="hidden" name="jaar" value={toon.jaar} />
                     <Select
                       label="Niveau"
                       name="niveau"
-                      defaultValue={p.berekening?.handmatig ? p.niveau : 'berekend'}
+                      defaultValue={toon.handmatig ? toon.niveau : 'berekend'}
                       options={[
                         { value: 'berekend', label: 'Zoals berekend' },
                         ...opVolgorde(p.niveaus).map((n) => ({ value: n.niveau, label: n.naam })),
                       ]}
                     />
-                    <Field label="Waarom" name="reden" defaultValue={p.berekening?.reden ?? ''} placeholder="Nieuw raamcontract voor 2027" hint="Verplicht als je een niveau kiest." />
+                    <Field label="Waarom" name="reden" defaultValue={toon.reden ?? ''} placeholder="Nieuw raamcontract voor 2027" hint="Verplicht als je een niveau kiest." />
                   </ActionForm>
                 </Paneel>
               )}

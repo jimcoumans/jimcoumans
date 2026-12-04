@@ -174,6 +174,8 @@ export default async function KlantPage({
     // De pas rechtsboven krijgt de kleur van het klantniveau. Lukt dat niet, dan gewoon blauw.
     klantPrijzen(klant.organization.id).catch(() => null),
   ])
+  // Voor 1 januari 2027 de voorlopige indeling voor 2027, daarna het niveau van nu.
+  const pasNiveau = prijzen ? (prijzen.gestart ? prijzen.niveau : prijzen.verwacht.niveau) : null
   const vandaag = new Date().toISOString().slice(0, 10)
   const vast = contacten.find((c) => c.isPrimary)
 
@@ -247,8 +249,8 @@ export default async function KlantPage({
               saldo={saldo === null ? '—' : formatCents(saldo)}
               negatief={(saldo ?? 0) < 0}
               label="Actueel budget"
-              kleur={prijzen ? pasKleur(prijzen.niveau) : 'blue'}
-              niveau={prijzen ? niveauInfo(prijzen.niveau, prijzen.niveaus).naam : undefined}
+              kleur={pasNiveau ? pasKleur(pasNiveau) : 'blue'}
+              niveau={prijzen && pasNiveau ? `${niveauInfo(pasNiveau, prijzen.niveaus).naam}${prijzen.gestart ? '' : ` ${prijzen.verwacht.jaar}`}` : undefined}
               klein
             />
             <p className="mt-2 text-xs text-gray-600">
