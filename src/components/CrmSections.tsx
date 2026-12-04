@@ -914,15 +914,11 @@ export function Bedrijfsgegevens({
               defaultValue={org.status}
               options={Object.entries(organizationStatusLabels).map(([value, label]) => ({ value, label }))}
             />
-            <Select
-              label="Branche"
-              name="branche"
-              defaultValue={org.industry ?? ''}
-              options={[
-                { value: '', label: 'Geen' },
-                ...BRANCHES.map((b) => ({ value: b, label: b })),
-              ]}
-            />
+            {/* Vrij in te vullen: de lijst is een suggestie, geen keurslijf. */}
+            <Field label="Branche" name="branche" defaultValue={org.industry ?? ''} placeholder="Horeca" list="branche-suggesties" />
+            <datalist id="branche-suggesties">
+              {BRANCHES.map((b) => <option key={b} value={b} />)}
+            </datalist>
             <Field label="KvK-nummer" name="kvk" defaultValue={org.kvkNumber ?? ''} placeholder="14012345" />
             <Field label="Btw-nummer" name="btw" defaultValue={org.vatNumber ?? ''} placeholder="NL001234567B01" />
             <Field label="Website" name="website" defaultValue={org.website ?? ''} placeholder="klant.nl" />

@@ -13,7 +13,7 @@
 
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm'
 import { db } from '@/db'
-import { klantNiveauInstellingen, klantNiveaus, klantOmzet, organizations, prijsafspraken, incassoWijzigingen } from '@/db/schema'
+import { klantNiveauInstellingen, klantNiveaus, klantOmzet, moneybirdKoppelingen, organizations, prijsafspraken, incassoWijzigingen } from '@/db/schema'
 import {
   kortingVoor,
   NIVEAUS,
@@ -99,11 +99,27 @@ function uitgesloten(bron: Bron): Set<string> {
   return ids
 }
 
-async function gekoppeldeBedrijven() {
-  return db
+/**
+ * Elk bedrijf met een koppeling naar Moneybird, met al zijn contacten: het
+ * hoofdcontact en de contacten uit het koppelscherm. De omzet van allemaal
+ * telt mee.
+ */
+async function gekoppeldeBedrijven(): Promise<{ id: string; contactIds: string[] }[]> {
+  const hoofd = await db
     .select({ id: organizations.id, contactId: organizations.moneybirdContactId })
     .from(organizations)
     .where(and(isNotNull(organizations.moneybirdContactId), isNull(organizations.samengevoegdIn)))
+  const extra = await db
+    .select({ id: moneybirdKoppelingen.organizationId, contactId: moneybirdKoppelingen.moneybirdContactId })
+    .from(moneybirdKoppelingen)
+    .innerJoin(organizations, eq(organizations.id, moneybirdKoppelingen.organizationId))
+    .where(isNull(organizations.samengevoegdIn))
+  const perOrg = new Map<string, Set<string>>()
+  for (const r of [...hoofd, ...extra]) {
+    if (!r.id || !r.contactId) continue
+    perOrg.set(r.id, (perOrg.get(r.id) ?? new Set()).add(r.contactId))
+  }
+  return [...perOrg].map(([id, ids]) => ({ id, contactIds: [...ids] }))
 }
 
 /**
@@ -130,7 +146,7 @@ export async function werkOmzetBij(jaar: number, bron: Bron | null = null): Prom
   const omzet = omzetPerContact(data.facturen.filter((f) => (f.invoice_date ?? '').startsWith(String(jaar))), uitgesloten(data))
   const bedrijven = await gekoppeldeBedrijven()
   for (const b of bedrijven) {
-    const omzetCents = Math.max(0, omzet.get(b.contactId!) ?? 0)
+    const omzetCents = Math.max(0, b.contactIds.reduce((som, c) => som + (omzet.get(c) ?? 0), 0))
     await db.insert(klantOmzet).values({ organizationId: b.id, jaar, omzetCents })
       .onConflictDoUpdate({ target: [klantOmzet.organizationId, klantOmzet.jaar], set: { omzetCents, bijgewerktOp: new Date() } })
   }

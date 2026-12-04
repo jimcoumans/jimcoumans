@@ -265,6 +265,7 @@ export function Field({
   hint,
   markeerOptioneel = true,
   autoComplete,
+  list,
 }: {
   label: string
   name: string
@@ -279,6 +280,8 @@ export function Field({
    */
   markeerOptioneel?: boolean
   autoComplete?: string
+  /** Id van een datalist: suggesties, maar vrij in te vullen. */
+  list?: string
 }) {
   const id = `veld-${name}-${label.replace(/\W+/g, '')}`
   return (
@@ -291,7 +294,8 @@ export function Field({
         id={id}
         name={name}
         type={type}
-        autoComplete={autoComplete}
+        autoComplete={list ? 'off' : autoComplete}
+        list={list}
         required={required}
         placeholder={placeholder}
         defaultValue={defaultValue}

@@ -589,6 +589,13 @@
       "when": 1796381644669,
       "tag": "0083_retainer_saldo",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1796389369637,
+      "tag": "0084_moneybird_koppelingen",
+      "breakpoints": true
     }
   ]
 }
