@@ -6,7 +6,9 @@ import { getSessionUser } from '@/lib/auth'
 import { AppShell } from '@/components/AppShell'
 import { PaginaKop } from '@/components/PaginaKop'
 import { ActionForm } from '@/components/ActionForm'
-import { koppelOverzicht, type KoppelRij } from '@/lib/moneybird/koppelen-db'
+import { klantnummerVerschillen, koppelOverzicht, type KoppelRij } from '@/lib/moneybird/koppelen-db'
+import { onzeWebhook, zonderSleutel } from '@/lib/moneybird/automatisch'
+import type { MoneybirdWebhook } from '@/lib/moneybird/client'
 import { datumInNederland } from '@/lib/moneybird/planning'
 import { formatEuro } from '@/lib/money'
 import { formatDate } from '@/lib/dates'
@@ -14,11 +16,13 @@ import {
   haalKoppelingenOpActie,
   koppelAanActie,
   maakBedrijfActie,
+  neemKlantnummerOverActie,
   negeerActie,
   nietMeerNegerenActie,
   ontkoppelActie,
   telOmzetActie,
   wijsVoorstelAfActie,
+  zetWebhookAanActie,
 } from '../moneybird-koppel-actions'
 
 /** Moneybird ophalen duurt een paar seconden: een jaar facturen en alle contacten. */
@@ -46,6 +50,9 @@ export default async function MoneybirdKoppelenPage() {
     .from(organizations)
     .where(isNull(organizations.samengevoegdIn))
     .orderBy(asc(organizations.name))
+  const verschillen = await klantnummerVerschillen()
+  // De webhook vragen kost een verzoek aan Moneybird; mislukt het, dan zeggen we dat gewoon.
+  const webhook = await onzeWebhook().then((w) => ({ ok: true as const, w }), () => ({ ok: false as const }))
   const voorstellen = open.filter((r) => r.voorstel).length
   const automatisch = gekoppeld.filter((r) => r.wijze === 'automatisch').length
 
@@ -81,6 +88,8 @@ export default async function MoneybirdKoppelenPage() {
         <Tegel label="Genegeerd" waarde={genegeerd.length} />
       </dl>
 
+      <Webhook webhook={webhook} beheerder={beheerder} />
+
       {!beheerder && (
         <p className="mb-6 rounded bg-white p-3 text-sm text-gray-600 shadow-sm">Alleen een beheerder kan koppelen. Je ziet hier wel hoe het ervoor staat.</p>
       )}
@@ -98,7 +107,7 @@ export default async function MoneybirdKoppelenPage() {
           <p className="rounded-xl bg-white p-6 text-center text-sm text-gray-600 shadow-sm">
             {gekoppeld.length + genegeerd.length === 0
               ? 'Nog niets opgehaald. Klik op Ophalen uit Moneybird.'
-              : 'Alles is gekoppeld of genegeerd. Nieuwe Moneybird-klanten komen hier vanzelf bij, elke nacht.'}
+              : 'Alles is gekoppeld of genegeerd. Een nieuw contact in Moneybird komt hier vanzelf bij, als het portaal het niet zeker aan een bedrijf kan koppelen.'}
           </p>
         ) : (
           <ul className="space-y-3">
@@ -106,6 +115,44 @@ export default async function MoneybirdKoppelenPage() {
           </ul>
         )}
       </section>
+
+      {verschillen.length > 0 && (
+        <section aria-labelledby="nummers-kop" className="mt-10">
+          <h2 id="nummers-kop" className="text-lg">Klantnummer wijkt af van Moneybird ({verschillen.length})</h2>
+          <p className="mb-3 mt-1 max-w-3xl text-sm text-gray-600">
+            Moneybird is de bron van het klantnummer. Het klantnummer stuurt ook ClickUp aan: neem het pas over als de
+            ClickUp-automatisering is nagekeken.
+          </p>
+          <div className="overflow-x-auto rounded-xl bg-white shadow-sm">
+            <table className="w-full text-left text-sm">
+              <thead className="text-xs text-gray-600">
+                <tr className="border-b border-gray-200">
+                  <th className="px-4 py-2 font-normal">Bedrijf</th>
+                  <th className="px-4 py-2 font-normal">In het portaal</th>
+                  <th className="px-4 py-2 font-normal">In Moneybird</th>
+                  <th className="px-4 py-2" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {verschillen.map((v) => (
+                  <tr key={v.id}>
+                    <td className="px-4 py-2.5"><a href={`/beheer/klanten/${v.slug}`} className="text-jr-blue hover:underline">{v.naam}</a></td>
+                    <td className="tabular px-4 py-2.5">{v.portaal ?? <span className="text-gray-600">leeg</span>}</td>
+                    <td className="tabular px-4 py-2.5">{v.moneybird}</td>
+                    <td className="px-4 py-2.5 text-right">
+                      {beheerder && (
+                        <ActionForm action={neemKlantnummerOverActie} submitLabel="Overnemen uit Moneybird" submitClassName={knopLink} meldGelukt={false} className="">
+                          <input type="hidden" name="organizationId" value={v.id} />
+                        </ActionForm>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {gekoppeld.length > 0 && (
         <details className="mt-10">
@@ -174,6 +221,34 @@ export default async function MoneybirdKoppelenPage() {
   )
 }
 
+function Webhook({ webhook, beheerder }: { webhook: { ok: true; w: MoneybirdWebhook | null } | { ok: false }; beheerder: boolean }) {
+  if (!webhook.ok) {
+    return <p className="mb-6 rounded-xl bg-white p-4 text-sm text-gray-600 shadow-sm">Kon bij Moneybird niet nagaan of nieuwe contacten vanzelf binnenkomen.</p>
+  }
+  const w = webhook.w
+  if (w) {
+    const fout = w.last_http_status && w.last_http_status >= 300
+    return (
+      <p className="mb-6 rounded-xl bg-white p-4 text-sm shadow-sm">
+        <span className={fout ? 'text-[#C02A22]' : 'text-[#1D7D3F]'}>●</span>{' '}
+        {fout
+          ? `Moneybird meldt nieuwe contacten aan ${zonderSleutel(w.url)}, maar kreeg de laatste keer status ${w.last_http_status}.`
+          : 'Nieuwe en gewijzigde contacten in Moneybird komen vanzelf binnen. Zeker herkend: gekoppeld en bijgewerkt. Anders: hieronder.'}
+      </p>
+    )
+  }
+  return (
+    <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border-l-4 border-jr-orange bg-white p-4 text-sm shadow-sm">
+      <p>Nieuwe contacten in Moneybird komen nu alleen 's nachts binnen. Zet de koppeling aan, dan meldt Moneybird ze meteen.</p>
+      {beheerder && (
+        <ActionForm action={zetWebhookAanActie} submitLabel="Meteen laten melden" submitClassName={knopKlein} resetOnSuccess={false} geluktTekst="Aangezet." className="">
+          <span />
+        </ActionForm>
+      )}
+    </div>
+  )
+}
+
 function Tegel({ label, waarde, sub, nadruk = false }: { label: string; waarde: number; sub?: string; nadruk?: boolean }) {
   return (
     <div className={`rounded-xl bg-white p-4 shadow-sm ${nadruk ? 'border-jr-orange border-l-4' : ''}`}>
@@ -229,7 +304,7 @@ function OpenRij({ r, beheerder }: { r: KoppelRij; beheerder: boolean }) {
         <div className="tabular shrink-0 text-right">
           <p className="text-[15px] font-semibold">{formatEuro(r.omzetCents)}</p>
           <p className="text-xs text-gray-600">
-            {r.omzetJaar ? `eigen werk ${r.omzetJaar}` : ''}
+            {r.omzetJaar ? `eigen werk ${r.omzetJaar}` : 'nieuw in Moneybird, nog geen factuur'}
             {r.laatsteFactuurOp ? ` · laatste factuur ${formatDate(new Date(r.laatsteFactuurOp))}` : ''}
           </p>
         </div>

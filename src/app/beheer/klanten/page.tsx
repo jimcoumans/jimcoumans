@@ -109,7 +109,7 @@ export default async function BeheerPage({
             <Paneel
               knop="+ Bedrijf toevoegen"
               titel="Bedrijf toevoegen"
-              uitleg="Alleen de naam is verplicht. Wat je nu al weet kun je meteen kwijt; de rest vul je aan op de klantpagina."
+              uitleg="Alleen de naam is verplicht. Wat je nu al weet kun je meteen kwijt; de rest vul je aan op de klantpagina. Een klant komt vanzelf in Moneybird."
             >
               <ActionForm action={nieuweKlant} submitLabel="Klant aanmaken" className="grid gap-4 sm:grid-cols-2">
                 <PaneelKop>Het bedrijf</PaneelKop>
@@ -122,7 +122,6 @@ export default async function BeheerPage({
                   defaultValue="client"
                   options={Object.entries(organizationStatusLabels).map(([value, label]) => ({ value, label }))}
                 />
-                <Field label="Klantnummer" name="klantnummer" placeholder="672" />
                 <Field label="Branche" name="branche" placeholder="Horeca" list="branche-nieuw" />
                 <datalist id="branche-nieuw">
                   {[...new Set([...BRANCHES, ...keuzes.branches])].map((b) => <option key={b} value={b} />)}
@@ -130,7 +129,7 @@ export default async function BeheerPage({
                 <Select label="Regio" name="regio" options={[{ value: '', label: 'Niet ingevuld' }, ...REGIOS.map((r) => ({ value: r, label: r }))]} />
                 <Field label="Plaats" name="plaats" placeholder="Valkenburg" />
                 <Field label="Website" name="website" placeholder="klant.nl" />
-                <Field label="KvK-nummer" name="kvk" />
+                <Field label="KvK-nummer" name="kvk" hint="Is het een klant, dan zoekt het portaal het bedrijf hiermee in Moneybird, of maakt het daar aan. Het klantnummer komt uit Moneybird." />
                 {keuzes.managers.length > 0 && (
                   <Select
                     label="Marketingmanager"

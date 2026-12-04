@@ -60,6 +60,13 @@ const factuurSchema = z.object({
     total_price_excl_tax_with_discount: z.string().nullish(),
   })).optional(),
 })
+const webhookSchema = z.object({
+  id,
+  url: z.string(),
+  enabled_events: z.array(z.string()).nullish(),
+  last_http_status: z.number().nullish(),
+})
+export type MoneybirdWebhook = z.infer<typeof webhookSchema>
 const grootboekSchema = z.object({ id, name: z.string() })
 
 export type MoneybirdFactuur = z.infer<typeof factuurSchema>
@@ -152,6 +159,12 @@ export function moneybirdClient(signal = AbortSignal.timeout(9000)) {
       const query = new URLSearchParams({ query: zoekterm, include_archived: 'false', per_page: '100' })
       return verzoek(z.array(contactSchema), `contacts.json?${query}`)
     },
+    /** Een nieuw contact. Moneybird kiest zelf het klantnummer. */
+    maakContact: (contact: Record<string, string>) =>
+      verzoek(contactSchema, 'contacts.json', 'POST', { contact }),
+    webhooks: () => verzoek(z.array(webhookSchema), 'webhooks.json'),
+    maakWebhook: (url: string, events: string[]) =>
+      verzoek(webhookSchema, 'webhooks.json', 'POST', { url, enabled_events: events }),
     factuur: (factuurId: string) => verzoek(factuurSchema, `sales_invoices/${id.parse(factuurId)}.json`),
     facturen: (contactId: string, reeksId?: string) => {
       const filters = ['state:all', `contact_id:${moneybirdContactId(contactId)}`]

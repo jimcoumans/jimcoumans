@@ -13,7 +13,7 @@
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
 import { db } from '@/db'
 import { contacts, moneybirdKoppelingen, organizations, wallets } from '@/db/schema'
-import { moneybirdClient, verstuurd, type MoneybirdContact, type MoneybirdFactuur } from './client'
+import { MoneybirdApiFout, moneybirdClient, verstuurd, type MoneybirdContact, type MoneybirdFactuur } from './client'
 import { omzetPerContact, uitgeslotenGrootboeken } from './omzet'
 import { contactNaam, kvkNummer, zoekBedrijf, type KoppelBedrijf } from './koppelen'
 import { datumInNederland } from './planning'
@@ -33,7 +33,7 @@ async function haalOp(jaar: number): Promise<Bron> {
 }
 
 /** De bedrijven in het CRM, met wat er nodig is om te koppelen. */
-async function koppelBedrijven(): Promise<KoppelBedrijf[]> {
+export async function koppelBedrijven(): Promise<KoppelBedrijf[]> {
   const orgs = await db
     .select({
       id: organizations.id,
@@ -54,6 +54,29 @@ async function koppelBedrijven(): Promise<KoppelBedrijf[]> {
   const perOrg = new Map<string, string[]>()
   for (const m of mails) perOrg.set(m.org!, [...(perOrg.get(m.org!) ?? []), m.email!])
   return orgs.map((o) => ({ ...o, contactEmails: perOrg.get(o.id) ?? [] }))
+}
+
+/** Wat de koppeltabel van een Moneybird-contact bewaart. */
+export function gegevensVan(c: MoneybirdContact) {
+  return {
+    factuurnaam: contactNaam(c),
+    klantnummer: c.customer_id?.trim() || null,
+    kvk: c.chamber_of_commerce?.trim() || null,
+    email: c.email?.trim() || null,
+    adres: c.address1?.trim() || null,
+    postcode: c.zipcode?.trim() || null,
+    plaats: c.city?.trim() || null,
+  }
+}
+
+/** Een Moneybird-contact in de koppeltabel zetten of bijwerken, zonder een koppeling aan te raken. */
+export async function bewaarContact(c: MoneybirdContact) {
+  const gegevens = gegevensVan(c)
+  const [k] = await db.insert(moneybirdKoppelingen)
+    .values({ moneybirdContactId: c.id, ...gegevens })
+    .onConflictDoUpdate({ target: moneybirdKoppelingen.moneybirdContactId, set: { ...gegevens, bijgewerktOp: new Date() } })
+    .returning()
+  return k!
 }
 
 export type SyncUitkomst = { contacten: number; automatisch: number; voorstellen: number; open: number }
@@ -82,17 +105,7 @@ export async function syncMoneybirdKoppelingen(jaar: number, bron?: Bron, stopOp
     const c = perId.get(id)
     const k = bestaand.get(id)
     if (!c && !k) continue
-    const gegevens = c
-      ? {
-          factuurnaam: contactNaam(c),
-          klantnummer: c.customer_id?.trim() || null,
-          kvk: c.chamber_of_commerce?.trim() || null,
-          email: c.email?.trim() || null,
-          adres: c.address1?.trim() || null,
-          postcode: c.zipcode?.trim() || null,
-          plaats: c.city?.trim() || null,
-        }
-      : {}
+    const gegevens = c ? gegevensVan(c) : {}
     const cijfers = laatste.has(id)
       ? { omzetJaar: jaar, omzetCents: Math.max(0, omzet.get(id) ?? 0), laatsteFactuurOp: laatste.get(id)! }
       : {}
@@ -170,7 +183,7 @@ export async function deelVoorstellenUit(): Promise<Omit<SyncUitkomst, 'contacte
   return { automatisch, voorstellen, open: open.length - automatisch }
 }
 
-async function koppel(contactId: string, organizationId: string, wijze: 'automatisch' | 'handmatig', reden: string | null = null) {
+export async function koppel(contactId: string, organizationId: string, wijze: 'automatisch' | 'handmatig', reden: string | null = null) {
   await db.transaction(async (tx) => {
     const [org] = await tx.select({ id: organizations.id, hoofd: organizations.moneybirdContactId, samengevoegdIn: organizations.samengevoegdIn })
       .from(organizations).where(eq(organizations.id, organizationId)).for('update')
@@ -292,6 +305,81 @@ export async function naKoppelen(contactId: string, organizationId: string, cont
   }
 }
 
+/* ------------------------- Vanzelf, via de webhook ------------------------- */
+
+export type ContactUitkomst = 'bijgewerkt' | 'gekoppeld' | 'voorstel' | 'wacht' | 'genegeerd' | 'onbekend'
+
+/**
+ * Moneybird meldt dat een contact is aangemaakt of gewijzigd. Wat er in de
+ * melding staat, gebruiken we niet: het contact wordt opnieuw opgehaald.
+ *
+ * - Al gekoppeld: de gegevens overnemen in het CRM.
+ * - Nieuw: koppelen als het zeker is (klantnummer of KvK-nummer), anders
+ *   wacht het op het koppelscherm, met een voorstel als er een is. Een
+ *   bedrijf aanmaken doet het portaal hier nooit zelf: in Moneybird staat de
+ *   factuurnaam, niet de naam waaronder we het bedrijf kennen.
+ */
+export async function verwerkMoneybirdContact(contactId: string): Promise<ContactUitkomst> {
+  let c: MoneybirdContact
+  try {
+    c = await moneybirdClient().contact(contactId)
+  } catch (error) {
+    if (error instanceof MoneybirdApiFout && error.status === 404) return 'onbekend'
+    throw error
+  }
+  const k = await bewaarContact(c)
+
+  if (k.organizationId) {
+    const [org] = await db.select({ hoofd: organizations.moneybirdContactId }).from(organizations).where(eq(organizations.id, k.organizationId))
+    if (org?.hoofd === c.id) await neemGegevensOver(k.organizationId, c)
+    return 'bijgewerkt'
+  }
+  if (k.genegeerdReden) return 'genegeerd'
+  if (c.archived) return 'wacht'
+
+  const u = zoekBedrijf(k, await koppelBedrijven(), new Set(k.afgewezen))
+  if (u.soort === 'zeker') {
+    await koppel(c.id, u.organizationId, 'automatisch', u.reden)
+    await naKoppelen(c.id, u.organizationId, c)
+    return 'gekoppeld'
+  }
+  await db.update(moneybirdKoppelingen)
+    .set(u.soort === 'voorstel'
+      ? { voorstelOrganizationId: u.organizationId, voorstelReden: u.reden }
+      : { voorstelOrganizationId: null, voorstelReden: null })
+    .where(eq(moneybirdKoppelingen.moneybirdContactId, c.id))
+  return u.soort === 'voorstel' ? 'voorstel' : 'wacht'
+}
+
+/* ------------------------------ Klantnummers ------------------------------ */
+
+export type KlantnummerVerschil = { id: string; naam: string; slug: string; portaal: string | null; moneybird: string }
+
+/**
+ * Gekoppelde bedrijven waarvan het klantnummer in het portaal afwijkt van
+ * Moneybird. Moneybird is de bron; omzetten gebeurt met de hand, omdat het
+ * klantnummer ook ClickUp aanstuurt.
+ */
+export async function klantnummerVerschillen(): Promise<KlantnummerVerschil[]> {
+  const rijen = await db
+    .select({ id: organizations.id, naam: organizations.name, slug: organizations.slug, portaal: organizations.customerNumber, moneybird: moneybirdKoppelingen.klantnummer })
+    .from(organizations)
+    .innerJoin(moneybirdKoppelingen, eq(moneybirdKoppelingen.moneybirdContactId, organizations.moneybirdContactId))
+    .where(and(isNull(organizations.samengevoegdIn), isNotNull(moneybirdKoppelingen.klantnummer)))
+    .orderBy(organizations.name)
+  return rijen.filter((r): r is KlantnummerVerschil => !!r.moneybird && (r.portaal ?? '').trim() !== r.moneybird.trim())
+}
+
+/** Het klantnummer van het hoofdcontact in Moneybird overnemen. */
+export async function neemKlantnummerOver(organizationId: string): Promise<void> {
+  const verschil = (await klantnummerVerschillen()).find((v) => v.id === organizationId)
+  if (!verschil) throw new KoppelFout('Dit klantnummer is al gelijk aan Moneybird. Herlaad de pagina.')
+  const [bezet] = await db.select({ naam: organizations.name }).from(organizations)
+    .where(and(eq(organizations.customerNumber, verschil.moneybird), sql`${organizations.id} <> ${organizationId}`))
+  if (bezet) throw new KoppelFout(`Klantnummer ${verschil.moneybird} staat in het portaal al bij ${bezet.naam}. Los dat eerst op.`)
+  await db.update(organizations).set({ customerNumber: verschil.moneybird, updatedAt: new Date() }).where(eq(organizations.id, organizationId))
+}
+
 /* ------------------------------ Handelingen ------------------------------ */
 
 export async function koppelAan(contactId: string, organizationId: string): Promise<void> {
@@ -405,10 +493,10 @@ export async function koppelOverzicht(): Promise<{ open: KoppelRij[]; gekoppeld:
   }
 }
 
-/** Hoeveel contacten met een factuur nog op het team wachten. */
+/** Hoeveel Moneybird-contacten nog op het team wachten, ook nieuwe zonder factuur. */
 export async function aantalOpen(): Promise<number> {
   const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(moneybirdKoppelingen)
-    .where(and(isNull(moneybirdKoppelingen.organizationId), isNull(moneybirdKoppelingen.genegeerdReden), isNotNull(moneybirdKoppelingen.laatsteFactuurOp)))
+    .where(and(isNull(moneybirdKoppelingen.organizationId), isNull(moneybirdKoppelingen.genegeerdReden)))
   return r?.n ?? 0
 }
 

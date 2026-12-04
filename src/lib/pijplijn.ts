@@ -522,8 +522,8 @@ export async function zetVolgendeActie(
  * dat hoort een bewuste handeling te zijn met een bedrag en een startdatum
  * die iemand heeft nagekeken. Op de dealkaart staat daarvoor een knop.
  */
-export async function winDeal(dealId: string, opDatum: Date = new Date()): Promise<void> {
-  await db.transaction(async (tx) => {
+export async function winDeal(dealId: string, opDatum: Date = new Date()): Promise<string> {
+  return db.transaction(async (tx) => {
     const [deal] = await tx
       .update(deals)
       .set({ status: 'won', closedAt: opDatum, lostReason: null, updatedAt: new Date() })
@@ -543,6 +543,7 @@ export async function winDeal(dealId: string, opDatum: Date = new Date()): Promi
           or(eq(organizations.status, 'lead'), eq(organizations.status, 'prospect')),
         ),
       )
+    return deal.organizationId
   })
 }
 
