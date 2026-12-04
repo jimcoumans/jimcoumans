@@ -164,3 +164,35 @@ test('een groep telt samen: hotel en restaurant van dezelfde eigenaar krijgen é
   await kn.zetNiveauGroep(restaurant!.id, null)
   assert.equal((await kn.klantPrijzen(restaurant!.id, winter('2031-06-01'))).groep, null)
 })
+
+test('een correctie voor voorgefinancierd advertentiebudget gaat van de omzet af, ook in de indeling', { skip: zonderDb && 'geen DATABASE_URL' }, async () => {
+  const { db, schema, kn, eq } = await modules()
+  const [org] = await db.insert(schema.organizations).values({ slug: `niveau-corr-${t}`, name: 'Correctieklant', moneybirdContactId: contact(9) }).returning({ id: schema.organizations.id })
+  ids.push(org!.id)
+  await kn.werkOmzetBij(2028, { grootboeken, facturen: [factuur(contact(9), '2028-03-01', '30000.0')] })
+  const zomer = winter('2028-06-01')
+
+  assert.equal((await kn.klantPrijzen(org!.id, zomer)).verwacht.niveau, 'zilver', '30.000 zonder correctie')
+
+  await assert.rejects(kn.zetOmzetCorrectie(org!.id, 2028, 1_800_000, ' ', null), /waarom/)
+  await kn.zetOmzetCorrectie(org!.id, 2028, 1_800_000, 'Adspend Meta op Marketing geboekt', null)
+  const p = await kn.klantPrijzen(org!.id, zomer)
+  assert.equal(p.verwacht.niveau, 'brons', '30.000 min 18.000 is 12.000')
+  assert.equal(p.omzetDitJaar?.omzetCents, 1_200_000)
+  assert.deepEqual(p.correcties.map((c) => [c.jaar, c.bedragCents, c.reden]), [[2028, 1_800_000, 'Adspend Meta op Marketing geboekt']])
+  const rij = (await kn.voorlopigeIndeling(2029))?.find((r) => r.organizationId === org!.id)
+  assert.equal(rij?.niveau, 'brons')
+  assert.equal(rij?.basisOmzetCents, 1_200_000)
+
+  // Een nieuwe sync uit Moneybird laat de correctie staan.
+  await kn.werkOmzetBij(2028, { grootboeken, facturen: [factuur(contact(9), '2028-03-01', '30000.0')] })
+  assert.equal((await kn.klantPrijzen(org!.id, zomer)).verwacht.niveau, 'brons')
+
+  // Meer correctie dan omzet: nul, niet negatief.
+  await kn.zetOmzetCorrectie(org!.id, 2028, 5_000_000, 'Te veel', null)
+  assert.equal((await kn.klantPrijzen(org!.id, zomer)).omzetDitJaar?.omzetCents, 0)
+
+  await kn.zetOmzetCorrectie(org!.id, 2028, 0, '', null)
+  assert.equal((await kn.klantPrijzen(org!.id, zomer)).verwacht.niveau, 'zilver', 'nul haalt de correctie weg')
+  assert.equal((await db.select().from(schema.omzetCorrecties).where(eq(schema.omzetCorrecties.organizationId, org!.id))).length, 0)
+})

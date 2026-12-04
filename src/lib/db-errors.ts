@@ -78,6 +78,10 @@ export function describeDbError(error: unknown): string | null {
       return 'Een dienst moet een tarief boven nul hebben.'
     case 'service_cost_not_negative':
       return 'De kostprijs kan niet negatief zijn.'
+    case 'omzet_correctie_positief':
+      return 'De correctie moet een bedrag boven nul zijn.'
+    case 'omzet_correctie_reden':
+      return 'Schrijf erbij waarom de omzet wordt gecorrigeerd.'
     case 'klant_niveau_jaar_geldig':
       return 'Kies een geldig jaar voor het klantniveau.'
     case 'klant_niveau_omzet_geldig':

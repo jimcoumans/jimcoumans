@@ -13,7 +13,7 @@
 
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm'
 import { db } from '@/db'
-import { klantNiveauInstellingen, klantNiveaus, klantOmzet, moneybirdKoppelingen, organizations, prijsafspraken, incassoWijzigingen } from '@/db/schema'
+import { klantNiveauInstellingen, klantNiveaus, klantOmzet, moneybirdKoppelingen, omzetCorrecties, organizations, prijsafspraken, incassoWijzigingen, users } from '@/db/schema'
 import {
   kortingVoor,
   NIVEAUS,
@@ -182,6 +182,50 @@ export async function opgehaaldeJaren(): Promise<Map<number, Date>> {
   return new Map(rijen.map((r) => [r.jaar, new Date(r.op)]))
 }
 
+/* ------------------------------ Correcties ------------------------------ */
+
+/**
+ * De omzet uit Moneybird min de correctie voor voorgefinancierd
+ * advertentiebudget dat niet op het grootboek Adspend staat. Nooit onder nul.
+ */
+async function gecorrigeerd<T extends { organizationId: string; jaar: number; omzetCents: number }>(rijen: T[]): Promise<T[]> {
+  if (rijen.length === 0) return rijen
+  const ids = [...new Set(rijen.map((r) => r.organizationId))]
+  const corr = await db.select().from(omzetCorrecties).where(inArray(omzetCorrecties.organizationId, ids))
+  const per = new Map(corr.map((c) => [`${c.organizationId}|${c.jaar}`, c.bedragCents]))
+  return rijen.map((r) => ({ ...r, omzetCents: Math.max(0, r.omzetCents - (per.get(`${r.organizationId}|${r.jaar}`) ?? 0)) }))
+}
+
+export type OmzetCorrectie = { jaar: number; bedragCents: number; reden: string; door: string | null; bijgewerktOp: Date }
+
+/** De correcties van één bedrijf, nieuwste jaar eerst. */
+export async function correctiesVan(organizationId: string): Promise<OmzetCorrectie[]> {
+  return db
+    .select({ jaar: omzetCorrecties.jaar, bedragCents: omzetCorrecties.bedragCents, reden: omzetCorrecties.reden, door: users.name, bijgewerktOp: omzetCorrecties.bijgewerktOp })
+    .from(omzetCorrecties)
+    .leftJoin(users, eq(users.id, omzetCorrecties.door))
+    .where(eq(omzetCorrecties.organizationId, organizationId))
+    .orderBy(desc(omzetCorrecties.jaar))
+}
+
+/**
+ * Een correctie vastleggen of vervangen. Een bedrag van nul haalt hem weg.
+ * Het niveau van een jaar dat al vastligt, verandert pas bij de volgende
+ * berekening; de voorspelling meteen.
+ */
+export async function zetOmzetCorrectie(organizationId: string, jaar: number, bedragCents: number, reden: string, door: string | null): Promise<void> {
+  if (!Number.isInteger(jaar) || jaar < EERSTE_JAAR || jaar > 2100) throw new KlantniveauFout('Kies een geldig jaar.')
+  if (!Number.isInteger(bedragCents) || bedragCents < 0) throw new KlantniveauFout('Vul een bedrag van nul of meer in.')
+  if (bedragCents === 0) {
+    await db.delete(omzetCorrecties).where(and(eq(omzetCorrecties.organizationId, organizationId), eq(omzetCorrecties.jaar, jaar)))
+    return
+  }
+  if (reden.trim().length < 3) throw new KlantniveauFout('Schrijf erbij waarom de omzet wordt gecorrigeerd.')
+  const waarden = { bedragCents, reden: reden.trim(), door, bijgewerktOp: new Date() }
+  await db.insert(omzetCorrecties).values({ organizationId, jaar, ...waarden })
+    .onConflictDoUpdate({ target: [omzetCorrecties.organizationId, omzetCorrecties.jaar], set: waarden })
+}
+
 type Indeling = {
   organizationId: string
   niveau: Niveau
@@ -204,7 +248,7 @@ async function deelIn(jaar: number, opties: { alleenOmhoog?: boolean } = {}): Pr
   // Omzet telt per groep: bedrijven van dezelfde eigenaar krijgen samen één niveau.
   const hoofd = await groepshoofden()
   const groep = (id: string) => hoofd.get(id) ?? id
-  const omzetRijen = await db.select().from(klantOmzet).where(lt(klantOmzet.jaar, jaar))
+  const omzetRijen = await gecorrigeerd(await db.select().from(klantOmzet).where(lt(klantOmzet.jaar, jaar)))
   const basis = new Map<string, number>()
   const totaal = new Map<string, number>()
   for (const r of omzetRijen) {
@@ -379,6 +423,8 @@ export type KlantPrijzen = {
   /** De groep waarmee dit bedrijf samen telt, of null. */
   groep: { hoofdId: string; leden: { id: string; naam: string; slug: string }[] } | null
   incasso: boolean
+  /** Correcties voor voorgefinancierd advertentiebudget, van dit bedrijf. */
+  correcties: OmzetCorrectie[]
   afspraak: Afspraak | null
   korting: Korting
 }
@@ -404,19 +450,21 @@ export async function klantPrijzen(organizationId: string, nu = new Date()): Pro
     .from(organizations)
     .where(and(isNull(organizations.samengevoegdIn), or(eq(organizations.id, hoofdId), eq(organizations.niveauGroep, hoofdId))))
     .orderBy(asc(organizations.name))
-  const omzetRijen = await db
-    .select({ omzetCents: klantOmzet.omzetCents, bijgewerktOp: klantOmzet.bijgewerktOp })
+  // Alle jaren van de groep, met de correcties eraf.
+  const alleRijen = await gecorrigeerd(await db
+    .select({ organizationId: klantOmzet.organizationId, jaar: klantOmzet.jaar, omzetCents: klantOmzet.omzetCents, bijgewerktOp: klantOmzet.bijgewerktOp })
     .from(klantOmzet)
-    .where(and(inArray(klantOmzet.organizationId, leden.map((l) => l.id)), eq(klantOmzet.jaar, jaar)))
+    .where(and(inArray(klantOmzet.organizationId, leden.map((l) => l.id)), lte(klantOmzet.jaar, jaar))))
+  const omzetRijen = alleRijen.filter((r) => r.jaar === jaar)
   // Wat volgend jaar wordt: Blue als het ooit Blue was, anders op de omzet tot nu; met de hand gezet gaat voor.
   const ledenIds = leden.map((l) => l.id)
-  const [alleJaren, ooitBlue, [volgendHand]] = await Promise.all([
-    db.select({ som: sql<string>`coalesce(sum(${klantOmzet.omzetCents}), 0)` }).from(klantOmzet)
-      .where(and(inArray(klantOmzet.organizationId, ledenIds), lte(klantOmzet.jaar, jaar))),
+  const alleJaren = [{ som: alleRijen.reduce((t, r) => t + r.omzetCents, 0) }]
+  const [ooitBlue, [volgendHand], correcties] = await Promise.all([
     db.select({ id: klantNiveaus.id }).from(klantNiveaus)
       .where(and(inArray(klantNiveaus.organizationId, ledenIds), eq(klantNiveaus.niveau, 'blue'), lte(klantNiveaus.jaar, jaar))).limit(1),
     db.select().from(klantNiveaus)
       .where(and(eq(klantNiveaus.organizationId, organizationId), eq(klantNiveaus.jaar, jaar + 1), eq(klantNiveaus.handmatig, true))),
+    correctiesVan(organizationId),
   ])
   const ditJaar = omzetRijen.reduce((s, r) => s + r.omzetCents, 0)
   const verwacht = volgendHand
@@ -456,6 +504,7 @@ export async function klantPrijzen(organizationId: string, nu = new Date()): Pro
     verwacht,
     groep: leden.length > 1 ? { hoofdId, leden } : null,
     incasso: bedrijf.incasso,
+    correcties,
     afspraak,
     korting: kortingVoor({ niveau, incasso: bedrijf.incasso, afspraak, dag, niveaus }),
   }
