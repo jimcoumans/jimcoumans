@@ -206,21 +206,27 @@ export async function voordeelVanKlant(organizationId: string, jaar: number): Pr
  * van Netlify; wat overblijft, komt de volgende nacht of bij het openen.
  */
 export async function nachtsyncPartnervoordeel(stopOp: number = Date.now() + 22_000): Promise<string> {
-  const { ClickUpClient } = await import('./clickup/client')
-  const { telbareTaken } = await import('./retainer-wallet/bereken')
+  // Via de hele berekening (Moneybird en ClickUp): die legt de korting per taak
+  // vast en bewaart meteen het budget voor de bedrijvenlijst. Lukt niet alles
+  // binnen de tijd, dan komt eerst wie het langst niet is bijgewerkt.
+  const { leesRetainerWallet } = await import('./retainer-wallet/laden')
   const klanten = await db
-    .select({ id: organizations.id, listId: organizations.walletClickupListId })
+    .select({
+      id: organizations.id,
+      walletFacturenVanaf: organizations.walletFacturenVanaf,
+      walletClickupListId: organizations.walletClickupListId,
+    })
     .from(organizations)
     .where(and(sql`${organizations.walletClickupListId} IS NOT NULL`, sql`${organizations.walletFacturenVanaf} IS NOT NULL`, sql`${organizations.samengevoegdIn} IS NULL`))
-  const clickup = new ClickUpClient(process.env.CLICKUP_API_TOKEN ?? '')
+    .orderBy(sql`${organizations.retainerSaldoOp} ASC NULLS FIRST`)
   let klaar = 0
   const mislukt: string[] = []
   for (const k of klanten) {
     if (Date.now() > stopOp) break
     try {
-      const taken = await clickup.listRetainerTaken(k.listId!, AbortSignal.timeout(Math.max(1_000, stopOp - Date.now())))
-      await verrekenTaken(k.id, telbareTaken(taken).taken)
-      klaar++
+      const wallet = await leesRetainerWallet(k)
+      if (wallet?.ok) klaar++
+      else mislukt.push(k.id)
     } catch (error) {
       mislukt.push(k.id)
       console.error('[partnervoordeel] klant overgeslagen', k.id, error instanceof Error ? error.name : '')

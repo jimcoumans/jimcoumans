@@ -448,6 +448,9 @@ export const organizations = pgTable(
     walletFacturenVanaf: date('wallet_facturen_vanaf', { mode: 'string' }),
     walletClickupListId: text('wallet_clickup_list_id'),
     moneybirdRetainerFactuurIds: text('moneybird_retainer_factuur_ids').array().notNull().default(sql`ARRAY[]::text[]`),
+    /** Het laatst berekende retainerbudget (Moneybird en ClickUp), voor de bedrijvenlijst. Live berekenen per klant is te traag. */
+    retainerSaldoCents: bigint('retainer_saldo_cents', { mode: 'number' }),
+    retainerSaldoOp: timestamp('retainer_saldo_op', { withTimezone: true }),
     verzendmethode: verzendmethodeEnum('verzendmethode'),
     /**
      * Betaalt via automatische incasso (SEPA). Levert 1% extra korting op het

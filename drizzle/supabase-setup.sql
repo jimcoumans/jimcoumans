@@ -6209,3 +6209,22 @@ BEGIN
   END IF;
 END $jr_0082_partnervoordeel$;
 
+-- ---------------------------------------------------------------------------
+-- 0083_retainer_saldo
+-- ---------------------------------------------------------------------------
+
+DO $jr_0083_retainer_saldo$
+BEGIN
+  IF EXISTS (SELECT 1 FROM "drizzle"."__drizzle_migrations" WHERE hash = '73c7f0184a3b87cb08afd9ca655d25889b458c8288221e89d1d8861cdca45001') THEN
+    RAISE NOTICE 'Overgeslagen: 0083_retainer_saldo stond er al.';
+  ELSE
+    ALTER TABLE "organizations" ADD COLUMN "retainer_saldo_cents" bigint;
+
+    ALTER TABLE "organizations" ADD COLUMN "retainer_saldo_op" timestamp with time zone;
+
+    INSERT INTO "drizzle"."__drizzle_migrations" ("hash", "created_at")
+    VALUES ('73c7f0184a3b87cb08afd9ca655d25889b458c8288221e89d1d8861cdca45001', 1796381644669);
+    RAISE NOTICE 'Toegepast: 0083_retainer_saldo.';
+  END IF;
+END $jr_0083_retainer_saldo$;
+

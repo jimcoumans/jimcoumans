@@ -2,6 +2,7 @@ import { redirect, notFound } from 'next/navigation'
 import { getSessionUser } from '@/lib/auth'
 import { voorstellenVoorBedrijf } from '@/lib/voorstellen'
 import { getOrganizationBySlug, listStaff } from '@/lib/admin'
+import { formatRelative } from '@/lib/dates'
 import { listActiveServices } from '@/lib/services'
 import { getWalletEntries, getReversedEntryIds } from '@/lib/ledger'
 import { getOrganizationInvoices, invoiceStatusLabels, invoiceStatusStyles } from '@/lib/invoices'
@@ -184,8 +185,12 @@ export default async function KlantPage({
   // en wanneer de volgende bijschrijving is.
   const actief = abonnementen.filter((a) => a.subscription.status === 'active')
   const perMaand = actief.reduce((som, a) => som + a.subscription.amountExclVatCents, 0)
+  // Lukt de live berekening even niet, dan de laatste die wel lukte.
+  const laatste = retainerWallet && !retainerWallet.ok && klant.organization.retainerSaldoCents !== null && klant.organization.retainerSaldoOp
+    ? { cents: klant.organization.retainerSaldoCents, op: klant.organization.retainerSaldoOp }
+    : null
   const saldo = retainerWallet
-    ? (retainerWallet.ok ? retainerWallet.saldoCents : null)
+    ? (retainerWallet.ok ? retainerWallet.saldoCents : laatste?.cents ?? null)
     : klant.wallets.reduce((som, w) => som + (w.balance?.balanceCents ?? 0), 0)
   const volgende = actief
     .map((a) => a.nextBillingOn)
@@ -256,7 +261,9 @@ export default async function KlantPage({
             <p className="mt-2 text-xs text-gray-600">
               {saldo === null
                 ? 'Tijdelijk niet beschikbaar'
-                : retainerWallet
+                : laatste
+                  ? `Laatst berekend ${formatRelative(laatste.op)}`
+                  : retainerWallet
                   ? 'Moneybird en ClickUp'
                   : actief.length > 0 ? `${formatEuro(perMaand)} per maand erbij` : 'Geen lopend abonnement'}
             </p>

@@ -36,7 +36,13 @@ export async function leesRetainerWallet(
   try {
     // Het portaal is leidend: de korting per taak wordt hier vastgelegd en van het bruto bedrag afgetrokken.
     const voordelen = await verrekenTaken(id, telbareTaken(clickup.value).taken)
-    return { ok: true, ...berekenRetainerWallet(moneybird.value.facturen, clickup.value, vanaf, voordelen) }
+    const wallet = berekenRetainerWallet(moneybird.value.facturen, clickup.value, vanaf, voordelen)
+    // Bewaren voor de bedrijvenlijst: daar is per klant live rekenen te traag.
+    await db
+      .update(organizations)
+      .set({ retainerSaldoCents: wallet.saldoCents, retainerSaldoOp: new Date() })
+      .where(eq(organizations.id, id))
+    return { ok: true as const, ...wallet }
   } catch (error) {
     console.error('[retainer-wallet] saldo berekenen mislukt', error instanceof Error ? error.name : '')
     return { ok: false, bron: null }
