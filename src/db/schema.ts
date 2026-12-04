@@ -662,6 +662,8 @@ export const contacts = pgTable(
     isPrimary: boolean('is_primary').notNull().default(false),
     /** Krijgt de facturen. Meerdere mensen mogen dit zijn. */
     receivesInvoices: boolean('receives_invoices').notNull().default(false),
+    /** (Mede-)eigenaar van het bedrijf. Meerdere mensen mogen dit zijn. */
+    isEigenaar: boolean('is_eigenaar').notNull().default(false),
 
     /** Optioneel gekoppeld aan een account dat kan inloggen. */
     userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),

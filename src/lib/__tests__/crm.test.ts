@@ -7,7 +7,7 @@ import { eq, inArray } from 'drizzle-orm'
 import { db, client } from '../../db'
 import { organizations, contacts, partners, organizationPartners, accounts } from '../../db/schema'
 import {
-  listContacts, createContact, makePrimaryContact, deleteContact,
+  listContacts, createContact, updateContact, makePrimaryContact, deleteContact,
   listPartners, createPartner, linkPartner, unlinkPartner,
   listPartnersForOrganization, listOrganizationsForPartner,
   listAccounts, createAccount,
@@ -104,6 +104,19 @@ test('meerdere mensen mogen de facturen ontvangen', async () => {
 
   const facturatie = (await listContacts(orgB)).filter((c) => c.receivesInvoices)
   assert.equal(facturatie.length, 2, 'hier geldt geen beperking van één')
+})
+
+test('eigenaar is een vinkje: meerdere mogen, en een wijziging zonder vinkje laat het staan', async () => {
+  const a = await createContact({ organizationId: orgB, name: 'Eigenaar Een', isEigenaar: true })
+  const b = await createContact({ organizationId: orgB, name: 'Eigenaar Twee', isEigenaar: true })
+  assert.equal((await listContacts(orgB)).filter((c) => c.isEigenaar).length, 2)
+
+  // Een formulier zonder het vinkje (zoals bij partners) mag het niet wissen.
+  const zonder = await updateContact(a.id, { name: 'Eigenaar Een', jobTitle: 'Directeur' })
+  assert.equal(zonder.isEigenaar, true)
+
+  const uit = await updateContact(b.id, { name: 'Eigenaar Twee', isEigenaar: false })
+  assert.equal(uit.isEigenaar, false)
 })
 
 test('een contactpersoon kan verwijderd worden', async () => {

@@ -603,6 +603,13 @@
       "when": 1796395737194,
       "tag": "0085_omzet_correcties",
       "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1796396742124,
+      "tag": "0086_eigenaar",
+      "breakpoints": true
     }
   ]
 }
