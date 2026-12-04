@@ -952,12 +952,23 @@ export function Bedrijfsgegevens({
 
             <PaneelKop uitleg="Dezelfde velden als in Moneybird. Het klantnummer koppelt deze klant aan ClickUp en is uniek.">Boekhouding</PaneelKop>
 
-            <Field
-              label="Klantnummer"
-              name="klantnummer"
-              defaultValue={org.customerNumber ?? ''}
-              placeholder="672"
-            />
+            {org.moneybirdContactId ? (
+              <div>
+                <p className="mb-1.5 text-[13px] font-medium text-jr-text">Klantnummer</p>
+                <p className="flex min-h-11 items-center rounded-lg border border-gray-200 bg-gray-50 px-3.5 text-[15px] text-jr-text">
+                  {org.customerNumber ?? 'Nog niet overgenomen'}
+                </p>
+                <p className="mt-1.5 text-xs text-gray-600">Komt uit Moneybird. Wijzig het daar.</p>
+              </div>
+            ) : (
+              <Field
+                label="Klantnummer"
+                name="klantnummer"
+                defaultValue={org.customerNumber ?? ''}
+                placeholder="672"
+                hint="Koppel het bedrijf aan Moneybird, dan komt het klantnummer daaruit."
+              />
+            )}
             <Select
               label="Type"
               name="klanttype"

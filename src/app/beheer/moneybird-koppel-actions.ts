@@ -13,6 +13,7 @@ import { werkOmzetBij } from '@/lib/klantniveau-db'
 import {
   KoppelFout,
   koppelAan,
+  neemKlantnummerOver,
   maakBedrijf,
   negeer,
   nietMeerNegeren,
@@ -21,6 +22,8 @@ import {
   werkBedrijfBij,
   wijsVoorstelAf,
 } from '@/lib/moneybird/koppelen-db'
+import { registreerWebhook, zorgVoorMoneybirdContact } from '@/lib/moneybird/automatisch'
+import { MoneybirdApiFout } from '@/lib/moneybird/client'
 import type { ActionResult } from './actions'
 
 /* Moneybird-contacten koppelen aan bedrijven. Alleen beheerders: een
@@ -115,3 +118,39 @@ export async function werkBedrijfBijActie(formData: FormData): Promise<ActionRes
   })
 }
 
+
+/** De webhook in Moneybird aanzetten: daarna komen nieuwe en gewijzigde contacten vanzelf binnen. */
+export async function zetWebhookAanActie(): Promise<ActionResult> {
+  return veilig(async () => {
+    try {
+      await registreerWebhook()
+    } catch (error) {
+      if (error instanceof MoneybirdApiFout) throw new KoppelFout(`Moneybird weigerde de webhook (status ${error.status}).`)
+      throw error
+    }
+  })
+}
+
+/** Het klantnummer uit Moneybird overnemen. Pas doen als de ClickUp-automatisering is nagekeken. */
+export async function neemKlantnummerOverActie(formData: FormData): Promise<ActionResult> {
+  return veilig(async () => {
+    const org = z.uuid().safeParse(formData.get('organizationId'))
+    if (!org.success) throw new KoppelFout('Onbekend bedrijf.')
+    await neemKlantnummerOver(org.data)
+  })
+}
+
+/** Een klant zonder Moneybird-contact: zoeken in Moneybird, en aanmaken als het er niet staat. */
+export async function zetInMoneybirdActie(formData: FormData): Promise<ActionResult> {
+  return veilig(async () => {
+    const org = z.uuid().safeParse(formData.get('organizationId'))
+    if (!org.success) throw new KoppelFout('Onbekend bedrijf.')
+    const uitkomst = await zorgVoorMoneybirdContact(org.data)
+    if (uitkomst.soort === 'uit') throw new KoppelFout('Moneybird is hier niet ingesteld.')
+    if (uitkomst.soort === 'voorstel') {
+      throw new KoppelFout('In Moneybird staat al een contact dat erop lijkt. Bevestig het op het koppelscherm, dan maakt het portaal geen dubbel contact.')
+    }
+    const slug = String(formData.get('slug') ?? '')
+    if (slug) revalidatePath(`/beheer/klanten/${slug}`)
+  })
+}

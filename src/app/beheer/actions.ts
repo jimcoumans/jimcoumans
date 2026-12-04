@@ -57,7 +57,7 @@ async function veilig(fn: () => Promise<void>): Promise<ActionResult> {
  * Een nieuwe klant, in één keer compleet.
  *
  * Alles wat je weet als iemand binnenkomt kan meteen mee: status, branche,
- * regio, klantnummer, wie de marketing manager wordt en de eerste
+ * regio, wie de marketing manager wordt en de eerste
  * contactpersoon. Alleen de naam is verplicht — de rest vul je aan wanneer
  * je het weet.
  *
@@ -104,7 +104,6 @@ export async function nieuweKlant(formData: FormData): Promise<ActionResult> {
         city: lees('plaats') || null,
         website: lees('website') || null,
         kvkNumber: lees('kvk') || null,
-        customerNumber: lees('klantnummer') || null,
       })
       .returning()
 
@@ -136,6 +135,12 @@ export async function nieuweKlant(formData: FormData): Promise<ActionResult> {
         mobile: lees('contactMobiel') || null,
         isPrimary: true,
       })
+    }
+
+    // Een klant komt meteen in Moneybird, of wordt gekoppeld als hij er al staat.
+    if (org.status === 'client') {
+      const { probeerNaarMoneybird } = await import('@/lib/moneybird/automatisch')
+      await probeerNaarMoneybird(org.id)
     }
 
     revalidatePath('/beheer')

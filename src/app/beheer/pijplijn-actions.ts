@@ -16,6 +16,7 @@ import {
   maakBedrijfAlsLead,
   PijplijnError,
 } from '@/lib/pijplijn'
+import { probeerNaarMoneybird } from '@/lib/moneybird/automatisch'
 import type { ActionResult } from './actions'
 
 /* Acties voor de salespijplijn. Elke actie begint met requireStaff():
@@ -143,7 +144,9 @@ export async function dealGewonnen(formData: FormData): Promise<ActionResult> {
   if (!dealId) return { ok: false, error: 'Onbekende deal.' }
 
   return veilig(async () => {
-    await winDeal(dealId)
+    const organizationId = await winDeal(dealId)
+    // Nu klant: in Moneybird zetten, of koppelen als het er al staat.
+    await probeerNaarMoneybird(organizationId)
     // Het bedrijf is nu klant, dus de klantenlijst en het CRM kloppen niet meer.
     revalidatePath('/beheer/klanten')
     revalidatePath('/beheer/crm')

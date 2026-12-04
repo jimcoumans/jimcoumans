@@ -4,7 +4,7 @@ import { voorstellenVoorBedrijf } from '@/lib/voorstellen'
 import { getOrganizationBySlug, listStaff } from '@/lib/admin'
 import { formatRelative } from '@/lib/dates'
 import { contactenVan } from '@/lib/moneybird/koppelen-db'
-import { werkBedrijfBijActie } from '../../moneybird-koppel-actions'
+import { werkBedrijfBijActie, zetInMoneybirdActie } from '../../moneybird-koppel-actions'
 import { listActiveServices } from '@/lib/services'
 import { getWalletEntries, getReversedEntryIds } from '@/lib/ledger'
 import { getOrganizationInvoices, invoiceStatusLabels, invoiceStatusStyles } from '@/lib/invoices'
@@ -593,7 +593,7 @@ export default async function KlantPage({
                   ))}
                 </ul>
                 <p className="mt-2 text-xs text-gray-600">
-                  KvK, btw-nummer en factuurgegevens komen uit Moneybird; het bezoekadres, de telefoon en het e-mailadres alleen als ze hier leeg zijn. Klant sinds is de eerste factuur. Elke nacht bijgewerkt.
+                  KvK, btw-nummer en factuurgegevens komen uit Moneybird; het bezoekadres, de telefoon en het e-mailadres alleen als ze hier leeg zijn. Klant sinds is de eerste factuur. Bijgewerkt zodra het in Moneybird verandert.
                 </p>
                 {mbKoppelingen.length > 1 && (
                   <p className="mt-2 text-xs text-gray-600">De omzet van alle contacten telt mee voor het klantniveau. Abonnementen en het retainerbudget lopen via het hoofdcontact.</p>
@@ -607,10 +607,19 @@ export default async function KlantPage({
                 {!moneybirdContacten.ok ? (
                   <p className="text-sm text-gray-600">Moneybird-contacten konden niet worden opgehaald. Ververs de pagina en probeer opnieuw.</p>
                 ) : moneybirdContacten.opties.length === 0 ? (
-                  <p className="text-sm text-gray-600">
-                    Geen Moneybird-contact gevonden op klantnaam of klantnummer. Staat het in Moneybird onder een andere naam? Koppel het op{' '}
-                    <a href="/beheer/moneybird-koppelen" className="text-jr-blue hover:underline">Moneybird koppelen</a>.
-                  </p>
+                  <>
+                    <p className="text-sm text-gray-600">
+                      Geen Moneybird-contact gevonden op klantnaam of klantnummer. Staat het in Moneybird onder een andere naam? Koppel het op{' '}
+                      <a href="/beheer/moneybird-koppelen" className="text-jr-blue hover:underline">Moneybird koppelen</a>.
+                      {user.role === 'admin' && klant.organization.status === 'client' && ' Staat het er echt niet in, dan maakt het portaal het aan.'}
+                    </p>
+                    {user.role === 'admin' && klant.organization.status === 'client' && (
+                      <ActionForm action={zetInMoneybirdActie} submitLabel="Aanmaken in Moneybird" resetOnSuccess={false} geluktTekst="In Moneybird gezet." className="mt-3">
+                        <input type="hidden" name="organizationId" value={klant.organization.id} />
+                        <input type="hidden" name="slug" value={slug} />
+                      </ActionForm>
+                    )}
+                  </>
                 ) : (
                   <ActionForm action={koppelMoneybirdContact} submitLabel="Contact koppelen" className="space-y-3">
                     <input type="hidden" name="organizationId" value={klant.organization.id} />

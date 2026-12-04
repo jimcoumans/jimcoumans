@@ -15,6 +15,10 @@ import {
 } from '@/lib/crm'
 import type { ContactPatch, NewPartner, NewAccount } from '@/lib/crm'
 import { volledigeNaam, type Aanhef } from '@/lib/namen'
+import { probeerNaarMoneybird } from '@/lib/moneybird/automatisch'
+import { db } from '@/db'
+import { organizations } from '@/db/schema'
+import { eq } from 'drizzle-orm'
 import type { ActionResult } from './actions'
 import type { Partner } from '@/db/schema'
 import { vergeet } from '@/lib/cache'
@@ -316,6 +320,7 @@ export async function bedrijfsgegevens(formData: FormData): Promise<ActionResult
   }
 
   return veilig(async () => {
+    const [voor] = await db.select({ status: organizations.status }).from(organizations).where(eq(organizations.id, organizationId))
     await updateOrganizationDetails(organizationId, {
       status: status as 'prospect' | 'client' | 'former',
       industry: tekst(formData, 'branche') || null,
@@ -362,12 +367,15 @@ export async function bedrijfsgegevens(formData: FormData): Promise<ActionResult
       alertOn: tekst(formData, 'alert') || null,
 
       invoiceEmail: tekst(formData, 'factuurmail') || null,
-      customerNumber: tekst(formData, 'klantnummer') || null,
+      // Hangt het bedrijf aan Moneybird, dan staat het veld niet in het formulier en blijft het klantnummer staan.
+      customerNumber: formData.has('klantnummer') ? tekst(formData, 'klantnummer') || null : undefined,
       klantType: keuze(formData, 'klanttype', ['bedrijf', 'particulier']) as never,
       verzendmethode: keuze(formData, 'verzendmethode', ['email', 'peppol', 'zelf']) as never,
       projectNumber: tekst(formData, 'projectnummer') || null,
       invoiceAttn: tekst(formData, 'tavfacturen') || null,
     })
+    // Wordt het bedrijf nu klant, dan in Moneybird zetten (of koppelen als het er al staat).
+    if (status === 'client' && voor && voor.status !== 'client') await probeerNaarMoneybird(organizationId)
     revalidatePath(`/beheer/klanten/${slug}`)
     revalidatePath('/beheer/klanten')
   })
