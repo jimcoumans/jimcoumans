@@ -62,6 +62,7 @@ import { formatCents, formatEuro, formatSignedCents } from '@/lib/money'
 import { MoneybirdFacturen } from '@/components/MoneybirdFacturen'
 import { KlantPrijzen } from '@/components/KlantPrijzen'
 import { RetainerWalletOverzicht } from '@/components/RetainerWalletOverzicht'
+import { WerkzaamhedenDownload } from '@/components/WerkzaamhedenDownload'
 import { UitklapLijst } from '@/components/UitklapLijst'
 import { ClickUpWalletLijstVeld } from '@/components/ClickUpWalletLijstVeld'
 import { zetRetainerWallet } from '@/app/beheer/retainer-wallet-actions'
@@ -398,7 +399,10 @@ export default async function KlantPage({
           <div className="space-y-12">
             <KlantPrijzen organizationId={klant.organization.id} slug={slug} beheerder={user.role === 'admin'} />
             {retainerWallet ? (
-              <RetainerWalletOverzicht wallet={retainerWallet} beheer open={alles === '1'} />
+              <div className="space-y-5">
+                <RetainerWalletOverzicht wallet={retainerWallet} beheer open={alles === '1'} />
+                <WerkzaamhedenDownload organizationId={klant.organization.id} />
+              </div>
             ) : klant.wallets.map(({ wallet, balance }) => (
               <WalletBeheer
                 key={wallet.id}

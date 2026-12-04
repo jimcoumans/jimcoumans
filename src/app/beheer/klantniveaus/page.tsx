@@ -7,7 +7,8 @@ import { WalletKaart } from '@/components/WalletKaart'
 import { leesNiveaus, niveauTelling, opgehaaldeJaren, voorlopigeIndeling } from '@/lib/klantniveau-db'
 import { niveauInfo, pasKleur, programmaGestart, STARTJAAR, volgendNiveau, VOLGORDE } from '@/lib/klantniveau'
 import { datumInNederland } from '@/lib/moneybird/planning'
-import { formatEuro } from '@/lib/money'
+import { formatCents, formatEuro } from '@/lib/money'
+import { voordeelInJaar } from '@/lib/partnervoordeel-db'
 import { formatDate } from '@/lib/dates'
 import { berekenNiveausActie, bewaarNiveauActie, haalOmzetOpActie } from '../klantniveau-actions'
 
@@ -34,6 +35,9 @@ export default async function KlantniveausPage() {
     niveauTelling(jaar + 1),
     voorlopigeIndeling(jaar + 1),
   ])
+  // Het gegeven voordeel: vanaf het startjaar, en daarvoor alvast het jaar waarin het begint.
+  const voordeelJaar = Math.max(jaar, STARTJAAR)
+  const voordeel = await voordeelInJaar(voordeelJaar)
   const gestart = programmaGestart()
   // Alleen klanten met omzet, of een niveau dat niet vanzelf Black Label is.
   const ingedeeld = (voorlopig ?? []).filter((r) => r.basisOmzetCents > 0 || r.niveau !== 'black_label')
@@ -101,6 +105,63 @@ export default async function KlantniveausPage() {
                 </table>
               </div>
             ))}
+          </div>
+        )}
+      </section>
+
+      <section className="mb-10">
+        <h2 className="mb-1 px-1 text-[17px]">Gegeven voordeel {voordeelJaar}</h2>
+        <p className="mb-3 px-1 text-[13px] text-gray-600">
+          Per afgeronde ClickUp-taak van retainerklanten, zoals het van hun budget afging. Bijgewerkt bij het openen van een
+          klant en elke nacht. Losse facturen staan in Moneybird op de grootboekrekeningen Partnervoordeel en Incassovoordeel.
+        </p>
+        {voordeel.totaal.taken === 0 || voordeel.totaal.partnerCents + voordeel.totaal.incassoCents === 0 ? (
+          <p className="rounded-xl bg-white px-6 py-4 text-sm text-gray-600 shadow-sm">
+            Nog geen voordeel gegeven{voordeelJaar > jaar ? `: de kortingen gaan in op 1 januari ${voordeelJaar}` : ''}.
+          </p>
+        ) : (
+          <div className="space-y-4">
+            <dl className="grid gap-4 rounded-xl bg-white p-5 shadow-sm sm:grid-cols-4">
+              {[
+                ['Bruto', voordeel.totaal.brutoCents],
+                ['Partnervoordeel', voordeel.totaal.partnerCents],
+                ['Incassovoordeel', voordeel.totaal.incassoCents],
+                ['Netto van budgetten af', voordeel.totaal.nettoCents],
+              ].map(([label, cents]) => (
+                <div key={label as string}>
+                  <dt className="text-[13px] text-gray-600">{label}</dt>
+                  <dd className="tabular text-lg font-semibold">{formatCents(cents as number)}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="grid gap-4 lg:grid-cols-2">
+              <table className="w-full overflow-hidden rounded-xl bg-white text-[13px] shadow-sm">
+                <caption className="px-6 pt-4 pb-2 text-left text-[15px]">Per maand</caption>
+                <thead className="text-gray-500"><tr><th className="px-6 py-2 text-left font-normal">Maand</th><th className="px-3 py-2 text-right font-normal">Partner</th><th className="px-6 py-2 text-right font-normal">Incasso</th></tr></thead>
+                <tbody className="divide-y divide-gray-150">
+                  {voordeel.perMaand.map((m) => (
+                    <tr key={m.maand}>
+                      <td className="px-6 py-2">{new Date(`${m.maand}-15T12:00:00Z`).toLocaleDateString('nl-NL', { month: 'long' })}</td>
+                      <td className="tabular px-3 py-2 text-right">{formatCents(m.partnerCents)}</td>
+                      <td className="tabular px-6 py-2 text-right">{formatCents(m.incassoCents)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <table className="w-full overflow-hidden rounded-xl bg-white text-[13px] shadow-sm">
+                <caption className="px-6 pt-4 pb-2 text-left text-[15px]">Per klant</caption>
+                <thead className="text-gray-500"><tr><th className="px-6 py-2 text-left font-normal">Klant</th><th className="px-3 py-2 text-right font-normal">Partner</th><th className="px-6 py-2 text-right font-normal">Incasso</th></tr></thead>
+                <tbody className="divide-y divide-gray-150">
+                  {voordeel.perKlant.filter((k) => k.partnerCents + k.incassoCents !== 0).map((k) => (
+                    <tr key={k.organizationId}>
+                      <td className="px-6 py-2"><a href={`/beheer/klanten/${k.slug}?tab=budget`} className="text-jr-link hover:underline">{k.naam}</a></td>
+                      <td className="tabular px-3 py-2 text-right">{formatCents(k.partnerCents)}</td>
+                      <td className="tabular px-6 py-2 text-right">{formatCents(k.incassoCents)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
       </section>

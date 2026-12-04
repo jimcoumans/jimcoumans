@@ -126,6 +126,10 @@ export function describeDbError(error: unknown): string | null {
       return 'Er is al een hoofdvestiging. Maak die eerst gewone vestiging.'
     case 'organization_niet_in_zichzelf':
       return 'Een bedrijf kan niet in zichzelf opgaan. Kies twee verschillende bedrijven.'
+    case 'taak_korting_percentages':
+      return 'Een korting ligt tussen 0% en 100%.'
+    case 'taak_korting_som':
+      return 'Netto moet gelijk zijn aan bruto min partnervoordeel en incassovoordeel.'
     case 'organization_groep_niet_zichzelf':
       return 'Een bedrijf kan geen groep met zichzelf vormen. Kies een ander bedrijf.'
     case 'contact_niet_in_zichzelf':

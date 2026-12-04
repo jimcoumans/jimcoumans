@@ -3,7 +3,8 @@ import { db } from '@/db'
 import { organizations } from '@/db/schema'
 import { ClickUpClient } from '@/lib/clickup/client'
 import { leesMoneybirdFacturen } from '@/lib/moneybird/facturen'
-import { berekenRetainerWallet } from './bereken'
+import { berekenRetainerWallet, telbareTaken } from './bereken'
+import { verrekenTaken } from '@/lib/partnervoordeel-db'
 
 type WalletInstellingen = Pick<typeof organizations.$inferSelect, 'id' | 'walletFacturenVanaf' | 'walletClickupListId'>
 type Facturen = ReturnType<typeof leesMoneybirdFacturen>
@@ -33,7 +34,9 @@ export async function leesRetainerWallet(
   }
 
   try {
-    return { ok: true, ...berekenRetainerWallet(moneybird.value.facturen, clickup.value, vanaf) }
+    // Het portaal is leidend: de korting per taak wordt hier vastgelegd en van het bruto bedrag afgetrokken.
+    const voordelen = await verrekenTaken(id, telbareTaken(clickup.value).taken)
+    return { ok: true, ...berekenRetainerWallet(moneybird.value.facturen, clickup.value, vanaf, voordelen) }
   } catch (error) {
     console.error('[retainer-wallet] saldo berekenen mislukt', error instanceof Error ? error.name : '')
     return { ok: false, bron: null }

@@ -5767,3 +5767,66 @@ export const klantOmzet = pgTable(
     primaryKey({ columns: [t.organizationId, t.jaar] }),
   ],
 )
+
+/**
+ * Het partnervoordeel per ClickUp-taak (december 2026). In ClickUp staat de
+ * brutoprijs; het portaal rekent de korting af en is leidend voor het
+ * budget. De korting wordt vastgelegd zodra het portaal de taak voor het
+ * eerst ziet, op de dag waarop de taak in ClickUp is aangemaakt: zo
+ * verandert de geschiedenis van een klant niet als die van niveau wisselt.
+ * De bedragen worden bijgewerkt als het bruto bedrag of de uren in ClickUp
+ * veranderen; de percentages blijven.
+ */
+export const taakKortingen = pgTable(
+  'taak_kortingen',
+  {
+    clickupTaakId: text('clickup_taak_id').primaryKey(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    titel: text('titel').notNull(),
+    /** Wanneer de taak in ClickUp is aangemaakt: die dag bepaalt de korting. */
+    aangemaaktOp: timestamp('aangemaakt_op', { withTimezone: true }).notNull(),
+    /** Wanneer de taak is afgerond (YYYY-MM-DD, Nederlandse tijd): die dag gaat hij van het budget af. */
+    afgerondOp: date('afgerond_op', { mode: 'string' }),
+    /** Het niveau op de dag van aanmaken; leeg voor 2027, toen er nog geen niveaus waren. */
+    niveau: klantNiveauEnum('niveau'),
+    niveauNaam: text('niveau_naam'),
+    partnerHonderdsten: integer('partner_honderdsten').notNull().default(0),
+    incassoHonderdsten: integer('incasso_honderdsten').notNull().default(0),
+    /** Een prijsafspraak met vast uurtarief op de dag van aanmaken. */
+    uurtariefCents: integer('uurtarief_cents'),
+    /** De getrackte tijd in ClickUp, in minuten. Nodig bij een vast uurtarief. */
+    minuten: integer('minuten'),
+    brutoCents: bigint('bruto_cents', { mode: 'number' }).notNull(),
+    partnerCents: bigint('partner_cents', { mode: 'number' }).notNull().default(0),
+    incassoCents: bigint('incasso_cents', { mode: 'number' }).notNull().default(0),
+    nettoCents: bigint('netto_cents', { mode: 'number' }).notNull(),
+    vastgelegdOp: timestamp('vastgelegd_op', { withTimezone: true }).notNull().defaultNow(),
+    bijgewerktOp: timestamp('bijgewerkt_op', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('taak_kortingen_organization_idx').on(t.organizationId, t.afgerondOp),
+    index('taak_kortingen_afgerond_idx').on(t.afgerondOp),
+    check('taak_korting_percentages', sql`${t.partnerHonderdsten} BETWEEN 0 AND 10000 AND ${t.incassoHonderdsten} BETWEEN 0 AND 10000`),
+    check('taak_korting_som', sql`${t.nettoCents} = ${t.brutoCents} - ${t.partnerCents} - ${t.incassoCents}`),
+  ],
+)
+
+/**
+ * Wanneer de automatische incasso van een klant aan of uit ging. Een taak
+ * krijgt de incassokorting van de dag waarop hij is aangemaakt, dus die
+ * geschiedenis moet bewaard blijven.
+ */
+export const incassoWijzigingen = pgTable(
+  'incasso_wijzigingen',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    aan: boolean('aan').notNull(),
+    op: timestamp('op', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('incasso_wijzigingen_organization_idx').on(t.organizationId, t.op)],
+)

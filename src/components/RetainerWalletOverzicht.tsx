@@ -35,7 +35,18 @@ export function RetainerWalletOverzicht({ wallet, beheer = false, limiet, offset
               {regel.datum && ` · ${formatDate(new Date(regel.datum.slice(0, 10) + 'T12:00:00Z'))}`}
             </p>
           </div>
-          <span className="tabular shrink-0 text-sm font-semibold">{formatSignedCents(regel.bedragCents)}</span>
+          <div className="shrink-0 text-right">
+            <span className="tabular text-sm font-semibold">{formatSignedCents(regel.bedragCents)}</span>
+            {regel.voordeel && (
+              <p className="tabular text-xs text-gray-600">
+                {formatCents(regel.voordeel.brutoCents)}
+                {regel.voordeel.partnerCents !== 0 && (
+                  <span title={regel.voordeel.partnerLabel}>, {formatCents(regel.voordeel.partnerCents)} partnervoordeel</span>
+                )}
+                {regel.voordeel.incassoCents !== 0 && <span>, {formatCents(regel.voordeel.incassoCents)} incasso</span>}
+              </p>
+            )}
+          </div>
         </li>
       ))}
     </ul>
@@ -66,6 +77,11 @@ export function RetainerWalletOverzicht({ wallet, beheer = false, limiet, offset
         <div>
           <dt className="text-sm text-gray-600">Besteed aan afgeronde taken</dt>
           <dd className="tabular text-lg font-semibold">{formatCents(wallet.besteedCents)}</dd>
+          {wallet.voordeelCents !== 0 && (
+            <dd className="tabular text-xs text-gray-600">
+              {formatCents(wallet.brutoCents)} min {formatCents(wallet.voordeelCents)} partner- en incassovoordeel
+            </dd>
+          )}
         </div>
       </dl>
       {beheer && wallet.zonderTarief > 0 && (
