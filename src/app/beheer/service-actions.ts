@@ -128,10 +128,20 @@ export async function wijzigDienst(formData: FormData): Promise<ActionResult> {
   const kostprijs = leesBedrag(formData, 'kostprijs')
   if (!kostprijs.ok) return kostprijs
 
+  const vanaf = leesBedrag(formData, 'vanafprijs')
+  if (!vanaf.ok) return vanaf
+  if (vanaf.cents !== null && vanaf.cents <= 0) {
+    return { ok: false, error: 'Een vanafprijs moet boven nul zijn, of leeg.' }
+  }
+
   return veilig(async () => {
     await db
       .update(services)
       .set({
+        countsTowardStatus: formData.get('teltMee') === 'on',
+        statusDiscount: formData.get('statuskorting') === 'on',
+        fromPriceCents: vanaf.cents,
+        moneybirdLedgerId: String(formData.get('grootboek') ?? '').trim() || null,
         name: naam,
         description: String(formData.get('omschrijving') ?? '').trim() || null,
         category: String(formData.get('productgroep') ?? '').trim() || null,

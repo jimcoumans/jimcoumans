@@ -1388,6 +1388,22 @@ export const services = pgTable(
     estimatedMinutes: integer('estimated_minutes'),
     /** Interne notities, bijv. wat er wel en niet bij hoort. */
     notes: text('notes'),
+    /**
+     * Telt mee voor het klantniveau (Brons, Zilver, Goud, Blue). Alles wat
+     * aan James Robinson betaald wordt telt mee, behalve doorbelast
+     * advertentiebudget.
+     */
+    countsTowardStatus: boolean('counts_toward_status').notNull().default(true),
+    /**
+     * Krijgt de procentuele korting van het klantniveau. Alleen eigen werk;
+     * licenties, drukwerk en hosting krijgen vaste extra's in plaats van een
+     * percentage.
+     */
+    statusDiscount: boolean('status_discount').notNull().default(true),
+    /** De vanafprijs die iemand zonder login ziet, in centen. Leeg = niet tonen. */
+    fromPriceCents: integer('from_price_cents'),
+    /** Het grootboek in Moneybird waarop deze dienst gefactureerd wordt. */
+    moneybirdLedgerId: text('moneybird_ledger_id'),
     active: boolean('active').notNull().default(true),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -1401,6 +1417,10 @@ export const services = pgTable(
     check(
       'service_cost_not_negative',
       sql`${t.costPriceCents} IS NULL OR ${t.costPriceCents} >= 0`,
+    ),
+    check(
+      'service_from_price_positive',
+      sql`${t.fromPriceCents} IS NULL OR ${t.fromPriceCents} > 0`,
     ),
   ],
 )

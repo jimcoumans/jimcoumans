@@ -1135,6 +1135,14 @@ const CAT = {
     branche: {}
   }
 };
+/* Prijzen uit de dienstencatalogus van het portaal (Beheer → Diensten). Wat daar
+   staat, gaat voor; staat een code er niet, dan blijft de prijs hierboven. */
+(function pasPrijzenToe(o){
+  var P = (typeof window !== 'undefined' && window.JR_PRIJZEN) || {};
+  if (!o || typeof o !== 'object') return;
+  if (typeof o.code === 'string' && typeof o.prijs === 'number' && typeof P[o.code] === 'number') o.prijs = P[o.code];
+  for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k) && o[k] && typeof o[k] === 'object') pasPrijzenToe(o[k]);
+})(CAT);
 const BRANCHES = ['Horeca','Makelaardij','Automotive','Retail','Zakelijke dienstverlening','Zorg','Overheid','Sport en vrije tijd','Anders'];
 const TYPES = [
   {id:'omzet', naam:'Meer omzet', desc:'Via de webshop, op de fysieke locatie of via socials. We rekenen terug vanaf de omzet: besteding per klant, conversie en opbrengst per € advertentiebudget.'},

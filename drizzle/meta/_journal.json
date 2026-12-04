@@ -547,6 +547,13 @@
       "when": 1796216319980,
       "tag": "0077_aanvraag_productsheet",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1796358587155,
+      "tag": "0078_dienst_catalogus",
+      "breakpoints": true
     }
   ]
 }

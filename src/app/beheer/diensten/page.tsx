@@ -199,6 +199,10 @@ function DienstKaart({
       <div className="shrink-0 text-right">
         <p className="tabular text-[15px]">{formatEuro(dienst.unitPriceCents)}</p>
         <p className="text-xs text-gray-500">{unitLabels[dienst.unit]}</p>
+        {dienst.fromPriceCents !== null && (
+          <p className="text-xs text-gray-500">vanaf {formatEuro(dienst.fromPriceCents)}</p>
+        )}
+        {!dienst.statusDiscount && <p className="text-xs text-gray-500">geen niveaukorting</p>}
         {marge !== null && (
           <p className="text-xs text-gray-500">
             marge {formatEuro(marge)}
@@ -253,6 +257,35 @@ function DienstKaart({
               <div className="sm:col-span-2">
                 <Field label="Interne notities" name="notities" defaultValue={dienst.notes ?? ''} />
               </div>
+              <Field
+                label="Vanafprijs"
+                name="vanafprijs"
+                defaultValue={
+                  dienst.fromPriceCents === null
+                    ? ''
+                    : (dienst.fromPriceCents / 100).toFixed(2).replace('.', ',')
+                }
+                hint="Wat iemand zonder login ziet. Leeg = geen prijs tonen."
+              />
+              <Field
+                label="Grootboek in Moneybird"
+                name="grootboek"
+                defaultValue={dienst.moneybirdLedgerId ?? ''}
+              />
+              <label className="flex items-start gap-2.5 text-[14px] sm:col-span-2">
+                <input type="checkbox" name="teltMee" defaultChecked={dienst.countsTowardStatus} className="mt-1" />
+                <span>
+                  Telt mee voor het klantniveau
+                  <span className="block text-[13px] text-gray-500">Uit voor doorbelast advertentiebudget.</span>
+                </span>
+              </label>
+              <label className="flex items-start gap-2.5 text-[14px] sm:col-span-2">
+                <input type="checkbox" name="statuskorting" defaultChecked={dienst.statusDiscount} className="mt-1" />
+                <span>
+                  Krijgt de korting van het klantniveau
+                  <span className="block text-[13px] text-gray-500">Alleen eigen werk. Uit voor licenties, drukwerk en hosting.</span>
+                </span>
+              </label>
             </ActionForm>
         </Paneel>
         <ActionForm

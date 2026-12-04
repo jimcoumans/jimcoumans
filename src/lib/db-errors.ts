@@ -78,6 +78,8 @@ export function describeDbError(error: unknown): string | null {
       return 'Een dienst moet een tarief boven nul hebben.'
     case 'service_cost_not_negative':
       return 'De kostprijs kan niet negatief zijn.'
+    case 'service_from_price_positive':
+      return 'Een vanafprijs moet boven nul zijn, of leeg.'
     case 'services_code_idx':
       return 'Deze dienstcode is al in gebruik.'
     case 'invoices_subscription_period_idx':
