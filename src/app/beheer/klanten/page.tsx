@@ -4,6 +4,7 @@ import { listOrganizations } from '@/lib/admin'
 import {
   getFilterKeuzes,
   filterKlantIds,
+  contactAantallen,
   organizationStatusLabels,
   organizationStatusStyles,
 } from '@/lib/crm'
@@ -49,7 +50,9 @@ export default async function BeheerPage({
     gezondheid: q.gezondheid ?? '',
     manager: q.manager ?? '',
   }
-  const filtert = Object.values(filter).some((v) => v !== '')
+  // Apart van de andere filters: dit telt in de pagina, niet in de database.
+  const zonderContact = q.contact === 'geen'
+  const filtert = Object.values(filter).some((v) => v !== '') || zonderContact
 
   // Achter elkaar en onthouden. De lijst zelf en de filterkeuzes veranderen
   // zelden; de treffers hangen aan wat je invult en krijgen hun eigen sleutel.
@@ -61,7 +64,12 @@ export default async function BeheerPage({
   )
 
   // null betekent: geen filter ingevuld, dus alles.
-  const klanten = treffers === null ? alle : alle.filter((k) => treffers.includes(k.organization.id))
+  // Niet onthouden: wie net een contactpersoon toevoegt, wil dat meteen terugzien.
+  const contactAantal = await contactAantallen()
+  const aantalContacten = (id: string) => contactAantal.get(id) ?? 0
+  const gefilterd = treffers === null ? alle : alle.filter((k) => treffers.includes(k.organization.id))
+  const klanten = zonderContact ? gefilterd.filter((k) => aantalContacten(k.organization.id) === 0) : gefilterd
+  const zonderContactAantal = gefilterd.filter((k) => aantalContacten(k.organization.id) === 0).length
 
   const maandbudget = await metGeheugen('klanten:maandbudget', getMaandbudgetPerKlant)
   // Niet onthouden: wie net een mijlpaal afvinkt, wil de nieuwe stap meteen zien.
@@ -151,6 +159,8 @@ export default async function BeheerPage({
             opties={Object.entries(GEZONDHEID_LABELS).map(([v, l]) => ({ value: v, label: l }))} />
           <FilterKeuze naam="manager" waarde={filter.manager} leeg="Alle managers"
             opties={keuzes.managers.map((m) => ({ value: m.id, label: m.naam }))} />
+          <FilterKeuze naam="contact" waarde={zonderContact ? 'geen' : ''} leeg="Alle contactpersonen"
+            opties={[{ value: 'geen', label: 'Zonder contactpersoon' }]} />
         </FilterBalk>
 
         {/* Staat alles op nul, dan is er nog nooit geboekt. Dat is bij het
@@ -164,6 +174,15 @@ export default async function BeheerPage({
               Beginsaldo&rsquo;s overzetten
             </a>
             .
+          </p>
+        )}
+
+        {!zonderContact && zonderContactAantal > 0 && (
+          <p className="border-jr-orange bg-jr-orange/5 mb-3 rounded border-l-4 p-3 text-sm">
+            {zonderContactAantal === 1 ? '1 bedrijf heeft' : `${zonderContactAantal} bedrijven hebben`} nog geen contactpersoon.{' '}
+            <a href={`?${new URLSearchParams({ ...Object.fromEntries(Object.entries(filter).filter(([, v]) => v !== '')), contact: 'geen' })}`} className="text-jr-link hover:underline">
+              Toon {zonderContactAantal === 1 ? 'dit bedrijf' : 'deze bedrijven'}
+            </a>
           </p>
         )}
 
@@ -204,6 +223,9 @@ export default async function BeheerPage({
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <p className="text-sm">{k.organization.name}</p>
+                          {aantalContacten(k.organization.id) === 0 && (
+                            <span className="bg-jr-orange/10 rounded-full px-2 py-0.5 text-xs text-[#94590A]">Geen contactpersoon</span>
+                          )}
                           {k.organization.relationHealth && (
                             <span
                               className={`rounded-full px-2 py-0.5 text-xs ${GEZONDHEID_STIJLEN[k.organization.relationHealth]}`}
@@ -235,10 +257,15 @@ export default async function BeheerPage({
                           )}
                         </div>
                         <p className="mt-0.5 text-[13px] text-gray-600">
-                          {[k.organization.industry, k.organization.city].filter(Boolean).join(' · ')}
+                          {[
+                            aantalContacten(k.organization.id) > 0 &&
+                              `${aantalContacten(k.organization.id)} ${aantalContacten(k.organization.id) === 1 ? 'contactpersoon' : 'contactpersonen'}`,
+                            k.organization.industry,
+                            k.organization.city,
+                          ].filter(Boolean).join(' · ')}
                           {k.clientUserCount === 0 && (
                             <span className="text-[#94590A]">
-                              {(k.organization.industry || k.organization.city) && ' · '}
+                              {(aantalContacten(k.organization.id) > 0 || k.organization.industry || k.organization.city) && ' · '}
                               Kan nog niet inloggen
                             </span>
                           )}
