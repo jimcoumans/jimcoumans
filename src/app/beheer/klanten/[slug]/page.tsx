@@ -204,6 +204,9 @@ export default async function KlantPage({
         </a>
 
         <div className="mt-2 mb-6 flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
+          <div className="flex min-w-0 items-start gap-4">
+            {/* Het logo vierkant, zoals in de bedrijvenlijst: een logo is zelden rond. */}
+            <Avatar naam={klant.organization.name} imageId={klant.organization.logoImageId} maat={64} rond={false} />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="text-[28px] sm:text-[32px]">{klant.organization.name}</h1>
@@ -246,6 +249,7 @@ export default async function KlantPage({
               </>
             )}
           </p>
+          </div>
           </div>
           {/* Het actuele budget, rechtsboven: als pas in de kleur van het klantniveau. */}
           <div className="w-full max-w-[280px] sm:text-right">
