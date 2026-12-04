@@ -2,7 +2,7 @@ import { formatCents } from '@/lib/money'
 import { formatRelative } from '@/lib/dates'
 import type { WalletBalance } from '@/lib/ledger'
 import type { Wallet } from '@/db/schema'
-import { WalletKaart } from './WalletKaart'
+import { WalletKaart, type PasKleur } from './WalletKaart'
 
 /**
  * Het saldo, zoals bovenaan een bankapp. Het bedrag is bewust het grootste
@@ -12,11 +12,17 @@ export function BalanceCard({
   wallet,
   balance,
   organisatie,
+  kleur,
+  niveau,
 }: {
   wallet: Wallet
   balance: WalletBalance
   /** De naam van de klant, op de pas. */
   organisatie?: string
+  /** De kleur van de pas, naar het klantniveau. */
+  kleur?: PasKleur
+  /** De naam van het klantniveau, klein op de pas. */
+  niveau?: string
 }) {
   const negatief = balance.balanceCents < 0
   const drempel = wallet.lowBalanceThresholdCents
@@ -42,6 +48,8 @@ export function BalanceCard({
         status={wallet.status !== 'active' ? (wallet.status === 'paused' ? 'Gepauzeerd' : 'Afgesloten') : undefined}
         negatief={negatief}
         label={negatief ? 'Openstaand bedrag' : 'Resterend budget'}
+        kleur={kleur}
+        niveau={niveau}
       />
 
       {balance.toppedUpCents > 0 && (

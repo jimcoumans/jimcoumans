@@ -55,3 +55,9 @@
 # niet samenvalt met de andere runs. Zie netlify/functions/website-sync.mts.
 [functions."website-sync"]
   schedule = "41 * * * *"
+
+# Elke nacht de omzet per klant voor de voortgangsbalk van het klantniveau, en
+# in de nacht van 31 december op 1 januari de nieuwe niveaus. 23:05 UTC is
+# 00:05 Nederlandse wintertijd. Zie netlify/functions/klantniveaus.mts.
+[functions."klantniveaus"]
+  schedule = "5 23 * * *"

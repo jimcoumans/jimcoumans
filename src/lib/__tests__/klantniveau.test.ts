@@ -92,3 +92,26 @@ test('omzet: zonder advertentiebudget, concepten en oninbare facturen; creditfac
   assert.equal(omzet.get('10'), 75_000)
   assert.equal(omzet.get('11'), 30_000)
 })
+
+test('voortgang: de balk loopt per stap, zoals bij print.com', async () => {
+  const { voortgang } = await import('../klantniveau')
+  const leeg = voortgang(0)
+  assert.equal(leeg.procent, 0)
+  assert.deepEqual(leeg.stappen.map((s) => Math.round(s.plek)), [0, 33, 67, 100])
+  assert.equal(leeg.opKoersVoor, 'black_label')
+  // Halverwege Brons (10k) en Zilver (25k): halverwege de tweede stap.
+  const half = voortgang(euro(17_500))
+  assert.equal(half.procent, 50)
+  assert.equal(half.opKoersVoor, 'brons')
+  assert.equal(voortgang(euro(80_000)).procent, 100)
+  assert.equal(voortgang(euro(80_000)).opKoersVoor, 'goud')
+  // Andere drempels uit het beheer tellen mee.
+  const eigen = voortgang(euro(12_000), [
+    { niveau: 'black_label', naam: 'Black Label', vanafCents: 0, kortingHonderdsten: 0 },
+    { niveau: 'brons', naam: 'Brons', vanafCents: euro(12_000), kortingHonderdsten: 200 },
+    { niveau: 'zilver', naam: 'Zilver', vanafCents: euro(30_000), kortingHonderdsten: 500 },
+    { niveau: 'goud', naam: 'Goud', vanafCents: euro(90_000), kortingHonderdsten: 800 },
+    { niveau: 'blue', naam: 'Blue', vanafCents: euro(1_000_000), kortingHonderdsten: 1400 },
+  ])
+  assert.equal(eigen.opKoersVoor, 'brons')
+})

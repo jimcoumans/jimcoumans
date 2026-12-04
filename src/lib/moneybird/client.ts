@@ -97,6 +97,26 @@ export function moneybirdClient(signal = AbortSignal.timeout(9000)) {
     throw new Error('Moneybird gaf meer pagina’s dan deze aanvraag kan verwerken.')
   }
 
+  /**
+   * Zoals paginas, maar vier pagina's tegelijk. Voor grote lijsten in een
+   * geplande functie, die maar 30 seconden mag draaien: een jaar facturen is
+   * zo'n tien pagina's.
+   */
+  async function paginasTegelijk<T>(schema: z.ZodType<T>, bron: string, filter: string) {
+    const alle: T[] = []
+    for (let start = 1; start <= 100; start += 4) {
+      const reeks = await Promise.all([0, 1, 2, 3].map((i) => {
+        const query = new URLSearchParams({ filter, page: String(start + i), per_page: '100' })
+        return verzoek(z.array(schema), `${bron}.json?${query}`)
+      }))
+      for (const rijen of reeks) {
+        alle.push(...rijen)
+        if (rijen.length < 100) return alle
+      }
+    }
+    throw new Error('Moneybird gaf meer pagina’s dan deze aanvraag kan verwerken.')
+  }
+
   return {
     contact: (contactId: string) => verzoek(contactSchema, `contacts/${moneybirdContactId(contactId)}.json`),
     zoekContacten: (zoekterm: string) => {
@@ -113,7 +133,7 @@ export function moneybirdClient(signal = AbortSignal.timeout(9000)) {
     facturenInPeriode: (van: string, tot: string) => {
       const dag = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
       const periode = `${dag.parse(van).replaceAll('-', '')}..${dag.parse(tot).replaceAll('-', '')}`
-      return paginas(factuurSchema, 'sales_invoices', `state:all,period:${periode}`)
+      return paginasTegelijk(factuurSchema, 'sales_invoices', `state:all,period:${periode}`)
     },
     grootboeken: () => verzoek(z.array(grootboekSchema), 'ledger_accounts.json'),
     reeksen: (contactId: string, actief: boolean) =>

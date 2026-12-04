@@ -14,13 +14,13 @@ const contact = (n: number) => `9${String(t).slice(-9)}${n}`
 const ids: string[] = []
 
 async function modules() {
-  const [{ db, client }, schema, kn, { inArray }] = await Promise.all([
+  const [{ db, client }, schema, kn, drizzle] = await Promise.all([
     import('../../db'),
     import('../../db/schema'),
     import('../klantniveau-db'),
     import('drizzle-orm'),
   ])
-  return { db, client, schema, kn, inArray }
+  return { db, client, schema, kn, inArray: drizzle.inArray, and: drizzle.and, eq: drizzle.eq }
 }
 
 after(async () => {
@@ -36,48 +36,87 @@ const factuur = (contactId: string, datum: string, bedrag: string, grootboek = '
   details: [{ description: null, ledger_account_id: grootboek, total_price_excl_tax_with_discount: bedrag }],
 })
 
-test('niveaus berekenen, Blue houden, en een afspraak die voorgaat', { skip: zonderDb && 'geen DATABASE_URL' }, async () => {
-  const { db, schema, kn } = await modules()
+const grootboeken = [{ id: '1', name: 'Omzet' }, { id: '2', name: 'Adspend' }]
+const winter = (d: string) => new Date(`${d}T12:00:00Z`)
+
+test('omzet per jaar, niveaus daarop, Blue houden, handmatig en een afspraak die voorgaat', { skip: zonderDb && 'geen DATABASE_URL' }, async () => {
+  const { db, schema, kn, inArray, and, eq } = await modules()
   const [goud, blue] = await db.insert(schema.organizations).values([
     { slug: `niveau-goud-${t}`, name: 'Goudklant', moneybirdContactId: contact(1) },
     { slug: `niveau-blue-${t}`, name: 'Blueklant', moneybirdContactId: contact(2) },
   ]).returning({ id: schema.organizations.id })
   ids.push(goud!.id, blue!.id)
+  const alleen = inArray(schema.klantOmzet.organizationId, ids)
 
-  const grootboeken = [{ id: '1', name: 'Omzet' }, { id: '2', name: 'Adspend' }]
-  await kn.berekenNiveaus(2027, {
-    grootboeken,
-    facturen: [
-      factuur(contact(1), '2026-04-01', '80000.0'),
-      factuur(contact(1), '2026-05-01', '50000.0', '2'), // advertentiebudget: telt niet
-      factuur(contact(2), '2020-04-01', '1000000.0'),
-      factuur(contact(2), '2026-04-01', '5000.0'),
-    ],
-  })
+  await kn.werkOmzetBij(2020, { grootboeken, facturen: [factuur(contact(2), '2020-04-01', '1000000.0')] })
+  await kn.werkOmzetBij(2026, { grootboeken, facturen: [
+    factuur(contact(1), '2026-04-01', '80000.0'),
+    factuur(contact(1), '2026-05-01', '50000.0', '2'), // advertentiebudget: telt niet
+    factuur(contact(2), '2026-04-01', '5000.0'),
+  ] })
+  assert.equal((await db.select().from(schema.klantOmzet).where(alleen)).length, 4)
 
-  const g = await kn.klantPrijzen(goud!.id, new Date('2027-02-01T12:00:00Z'))
+  await kn.berekenNiveaus(2027)
+  const g = await kn.klantPrijzen(goud!.id, winter('2027-02-01'))
   assert.equal(g.niveau, 'goud')
   assert.equal(g.berekening?.basisOmzetCents, 8_000_000)
   assert.equal(g.korting.kortingHonderdsten, 800)
+  assert.equal((await kn.klantPrijzen(blue!.id, winter('2027-02-01'))).niveau, 'blue')
 
-  // Blue blijft, ook als het jaar erna rustig is en het totaal (hier) niet meegegeven wordt.
-  await kn.berekenNiveaus(2028, { grootboeken, facturen: [factuur(contact(2), '2027-04-01', '100.0')] })
-  assert.equal((await kn.klantPrijzen(blue!.id, new Date('2028-06-01T12:00:00Z'))).niveau, 'blue')
+  // Vlak na de jaarwisseling, voor de berekening: het niveau van het jaar ervoor.
+  assert.equal((await kn.klantPrijzen(goud!.id, winter('2028-01-01'))).niveau, 'goud')
 
+  // Blue blijft, ook in een rustig jaar.
+  await kn.werkOmzetBij(2027, { grootboeken, facturen: [factuur(contact(2), '2027-04-01', '100.0')] })
+  await kn.berekenNiveaus(2028)
+  assert.equal((await kn.klantPrijzen(blue!.id, winter('2028-06-01'))).niveau, 'blue')
+  assert.equal((await kn.klantPrijzen(goud!.id, winter('2028-06-01'))).niveau, 'black_label')
+
+  // Met de hand: blijft staan bij opnieuw berekenen, en terug naar de berekening kan.
+  await kn.zetNiveauHandmatig(goud!.id, 2028, 'zilver', 'Nieuw raamcontract')
+  await kn.berekenNiveaus(2028)
+  const hand = await kn.klantPrijzen(goud!.id, winter('2028-06-01'))
+  assert.equal(hand.niveau, 'zilver')
+  assert.equal(hand.berekening?.handmatig, true)
+  await kn.herstelBerekendNiveau(goud!.id, 2028)
+  assert.equal((await kn.klantPrijzen(goud!.id, winter('2028-06-01'))).niveau, 'black_label')
+
+  // Alleen omhoog: een klant die zijn niveau al ziet, zakt in januari niet meer.
+  // Stel: op 1 januari stond hij op Zilver; een creditfactuur daarna zou hem laten zakken.
+  await db.update(schema.klantNiveaus).set({ niveau: 'zilver' })
+    .where(and(eq(schema.klantNiveaus.organizationId, goud!.id), eq(schema.klantNiveaus.jaar, 2028)))
+  await kn.berekenNiveaus(2028, { alleenOmhoog: true })
+  assert.equal((await kn.klantPrijzen(goud!.id, winter('2028-06-01'))).niveau, 'zilver')
+
+  // Incasso en een afspraak.
   await kn.zetIncasso(goud!.id, true)
-  assert.equal((await kn.klantPrijzen(goud!.id, new Date('2027-02-01T12:00:00Z'))).korting.kortingHonderdsten, 900)
-
+  assert.equal((await kn.klantPrijzen(goud!.id, winter('2027-02-01'))).korting.kortingHonderdsten, 900)
   await kn.bewaarAfspraak(goud!.id, { soort: 'vast_uurtarief', uurtariefCents: 9_000, reden: 'Vast tarief', geldigTot: null }, null)
-  const metAfspraak = await kn.klantPrijzen(goud!.id, new Date('2027-02-01T12:00:00Z'))
+  const metAfspraak = await kn.klantPrijzen(goud!.id, winter('2027-02-01'))
   assert.equal(metAfspraak.korting.bron, 'afspraak')
   assert.equal(metAfspraak.korting.uurtariefCents, 9_000)
-
   await assert.rejects(kn.bewaarAfspraak(goud!.id, { soort: 'vaste_korting', kortingHonderdsten: 500, reden: '  ', geldigTot: null }, null), kn.KlantniveauFout)
   await kn.verwijderAfspraak(goud!.id)
-  assert.equal((await kn.klantPrijzen(goud!.id, new Date('2027-02-01T12:00:00Z'))).korting.bron, 'niveau')
+  assert.equal((await kn.klantPrijzen(goud!.id, winter('2027-02-01'))).korting.bron, 'niveau')
 })
 
-test('zonder het grootboek voor advertentiebudget wordt er niets berekend', { skip: zonderDb && 'geen DATABASE_URL' }, async () => {
+test('zonder het grootboek voor advertentiebudget wordt er niets opgehaald', { skip: zonderDb && 'geen DATABASE_URL' }, async () => {
   const { kn } = await modules()
-  await assert.rejects(kn.berekenNiveaus(2027, { grootboeken: [{ id: '1', name: 'Omzet' }], facturen: [] }), /Adspend/)
+  await assert.rejects(kn.werkOmzetBij(2026, { grootboeken: [{ id: '1', name: 'Omzet' }], facturen: [] }), /Adspend/)
+})
+
+test('niveau-instellingen: aanpassen, en de drempels moeten oplopen', { skip: zonderDb && 'geen DATABASE_URL' }, async () => {
+  const { kn } = await modules()
+  const oud = await kn.leesNiveaus()
+  const brons = oud.find((n) => n.niveau === 'brons')!
+  try {
+    await kn.bewaarNiveauInstelling('brons', { naam: 'Brons', vanafCents: 1_200_000, kortingHonderdsten: 250, voordelen: ['Voorrang bij de planning', ' '] }, null)
+    const nu = (await kn.leesNiveaus()).find((n) => n.niveau === 'brons')!
+    assert.equal(nu.kortingHonderdsten, 250)
+    assert.deepEqual(nu.voordelen, ['Voorrang bij de planning'])
+    await assert.rejects(kn.bewaarNiveauInstelling('zilver', { naam: 'Zilver', vanafCents: 500_000, kortingHonderdsten: 500, voordelen: [] }, null), /hoger/)
+    await assert.rejects(kn.bewaarNiveauInstelling('black_label', { naam: 'Black Label', vanafCents: 100, kortingHonderdsten: 0, voordelen: [] }, null), /instap/)
+  } finally {
+    await kn.bewaarNiveauInstelling('brons', { naam: brons.naam, vanafCents: brons.vanafCents, kortingHonderdsten: brons.kortingHonderdsten, voordelen: brons.voordelen ?? [] }, null)
+  }
 })

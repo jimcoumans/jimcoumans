@@ -84,6 +84,16 @@ export function describeDbError(error: unknown): string | null {
       return 'De omzet voor het klantniveau klopt niet: hij kan niet negatief zijn en het totaal niet lager dan het jaar.'
     case 'klant_niveaus_org_jaar_idx':
       return 'Voor deze klant staat het niveau van dat jaar al vast.'
+    case 'klant_niveau_handmatig_reden':
+      return 'Schrijf erbij waarom je het niveau met de hand zet.'
+    case 'klant_niveau_instelling_naam':
+      return 'Geef het niveau een naam.'
+    case 'klant_niveau_instelling_vanaf':
+      return 'De drempel van een niveau kan niet negatief zijn.'
+    case 'klant_niveau_instelling_korting':
+      return 'De korting van een niveau ligt tussen 0% en 100%.'
+    case 'klant_omzet_organization_id_jaar_pk':
+      return 'De omzet van dit jaar staat al vast voor deze klant.'
     case 'prijsafspraak_reden_niet_leeg':
       return 'Schrijf erbij waarom deze prijsafspraak er is.'
     case 'prijsafspraak_compleet':

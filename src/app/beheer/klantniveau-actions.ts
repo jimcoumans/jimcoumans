@@ -4,8 +4,18 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { alsBeheerder, requireStaff } from '@/lib/auth'
 import { parseAmountToCents } from '@/lib/money'
-import { bewaarAfspraak, berekenNiveaus, KlantniveauFout, verwijderAfspraak, zetIncasso } from '@/lib/klantniveau-db'
-import { NIVEAUS } from '@/lib/klantniveau'
+import {
+  bewaarAfspraak,
+  bewaarNiveauInstelling,
+  berekenNiveaus,
+  herstelBerekendNiveau,
+  KlantniveauFout,
+  verwijderAfspraak,
+  werkOmzetBij,
+  zetIncasso,
+  zetNiveauHandmatig,
+} from '@/lib/klantniveau-db'
+import { VOLGORDE, type Niveau } from '@/lib/klantniveau'
 import { vergeet } from '@/lib/cache'
 import type { ActionResult } from './actions'
 
@@ -81,11 +91,52 @@ export async function verwijderAfspraakActie(formData: FormData): Promise<Action
 export async function berekenNiveausActie(formData: FormData): Promise<ActionResult> {
   if (!(await alsBeheerder())) return { ok: false, error: 'Alleen een beheerder berekent de klantniveaus.' }
   const jaar = Number(formData.get('jaar'))
-  let samenvatting = ''
-  const uit = await veilig('/beheer/diensten', async () => {
+  return veilig('/beheer/klantniveaus', async () => {
     const r = await berekenNiveaus(jaar)
-    samenvatting = NIVEAUS.map((n) => `${n.naam} ${r.perNiveau[n.niveau]}`).join(', ')
+    console.info(`[klantniveau] niveaus ${jaar} berekend: ${VOLGORDE.map((n) => `${n} ${r.perNiveau[n]}`).join(', ')}`)
   })
-  if (uit.ok) console.info(`[klantniveau] niveaus ${jaar} berekend: ${samenvatting}`)
-  return uit
+}
+
+/** Haalt de omzet van één jaar op uit Moneybird. Eenmalig nodig voor de jaren voor 2027; daarna doet de nachtrun het. */
+export async function haalOmzetOpActie(formData: FormData): Promise<ActionResult> {
+  if (!(await alsBeheerder())) return { ok: false, error: 'Alleen een beheerder haalt de omzet op.' }
+  const jaar = Number(formData.get('jaar'))
+  return veilig('/beheer/klantniveaus', async () => {
+    await werkOmzetBij(jaar)
+  })
+}
+
+/** "10.000" of "10000" of "€ 10.000,00" naar centen. */
+function leesDrempel(raw: string): number | null {
+  const schoon = raw.replace('€', '').trim()
+  if (/^\d{1,3}(\.\d{3})+$/.test(schoon)) return Number(schoon.replaceAll('.', '')) * 100
+  return parseAmountToCents(schoon)
+}
+
+export async function bewaarNiveauActie(formData: FormData): Promise<ActionResult> {
+  const beheerder = await alsBeheerder()
+  if (!beheerder) return { ok: false, error: 'Alleen een beheerder past de niveaus aan.' }
+  const niveau = String(formData.get('niveau') ?? '') as Niveau
+  if (!VOLGORDE.includes(niveau)) return { ok: false, error: 'Onbekend niveau.' }
+  const vanaf = leesDrempel(String(formData.get('vanaf') ?? ''))
+  if (vanaf === null) return { ok: false, error: 'Vul een drempel in, bijvoorbeeld 10.000.' }
+  const korting = String(formData.get('korting') ?? '').trim() === '0' ? 0 : leesProcent(String(formData.get('korting') ?? ''))
+  if (korting === null) return { ok: false, error: 'Vul een korting in, bijvoorbeeld 5 of 7,5.' }
+  const voordelen = String(formData.get('voordelen') ?? '').split('\n')
+  return veilig('/beheer/klantniveaus', () =>
+    bewaarNiveauInstelling(niveau, { naam: String(formData.get('naam') ?? ''), vanafCents: vanaf, kortingHonderdsten: korting, voordelen }, beheerder.id))
+}
+
+export async function zetNiveauActie(formData: FormData): Promise<ActionResult> {
+  if (!(await alsBeheerder())) return { ok: false, error: 'Alleen een beheerder zet een niveau met de hand.' }
+  const k = klant.safeParse({ organizationId: formData.get('organizationId'), slug: formData.get('slug') })
+  if (!k.success) return { ok: false, error: 'Onbekende klant.' }
+  const jaar = Number(formData.get('jaar'))
+  const keuze = String(formData.get('niveau') ?? '')
+  if (keuze === 'berekend') {
+    return veilig(`/beheer/klanten/${k.data.slug}`, () => herstelBerekendNiveau(k.data.organizationId, jaar))
+  }
+  if (!VOLGORDE.includes(keuze as Niveau)) return { ok: false, error: 'Kies een niveau.' }
+  return veilig(`/beheer/klanten/${k.data.slug}`, () =>
+    zetNiveauHandmatig(k.data.organizationId, jaar, keuze as Niveau, String(formData.get('reden') ?? '')))
 }

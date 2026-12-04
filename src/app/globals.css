@@ -158,6 +158,12 @@ button.border {
   transform: scale(1.06);
   animation: jr-pas 18s ease-in-out infinite alternate;
 }
+/* Per klantniveau hetzelfde doek in een andere kleur (zie public/wallet). */
+.jr-pas[data-kleur='wit'] .jr-pas-verloop { background-image: url('/wallet/doek-wit.jpg'); background-color: #dde1e6; }
+.jr-pas[data-kleur='zwart'] .jr-pas-verloop { background-image: url('/wallet/doek-zwart.jpg'); background-color: #111; }
+.jr-pas[data-kleur='brons'] .jr-pas-verloop { background-image: url('/wallet/doek-brons.jpg'); background-color: #6b3f1f; }
+.jr-pas[data-kleur='zilver'] .jr-pas-verloop { background-image: url('/wallet/doek-zilver.jpg'); background-color: #7d848d; }
+.jr-pas[data-kleur='goud'] .jr-pas-verloop { background-image: url('/wallet/doek-goud.jpg'); background-color: #8a6418; }
 .jr-pas-korrel {
   opacity: 0.12;
   mix-blend-mode: overlay;

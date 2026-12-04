@@ -9,6 +9,14 @@ import { useEffect, useRef } from 'react'
    met de muis (of de telefoon) en een glans volgt de wijzer. Bij "minder beweging" staat hij stil. Alleen de vorm is
    nieuw; alle cijfers komen uit de wallet. */
 
+/** De kleur van de pas: per klantniveau, en wit voor partners (White). */
+export type PasKleur = 'blue' | 'wit' | 'zwart' | 'brons' | 'zilver' | 'goud'
+
+/** Lichte passen krijgen donkere letters, anders is het niet te lezen. */
+const LICHT: ReadonlySet<PasKleur> = new Set(['wit'])
+/** Metaal heeft lichte vlakken waar de letters staan: een zachte donkere rand boven en onder houdt ze leesbaar. */
+const METAAL: ReadonlySet<PasKleur> = new Set(['brons', 'zilver', 'goud'])
+
 export function WalletKaart({
   organisatie,
   walletNaam,
@@ -17,6 +25,9 @@ export function WalletKaart({
   status,
   negatief = false,
   label = 'Resterend budget',
+  kleur = 'blue',
+  niveau,
+  compact = false,
 }: {
   organisatie: string
   /** Voor schermlezers; niet op de pas zelf. */
@@ -27,7 +38,14 @@ export function WalletKaart({
   negatief?: boolean
   /** De regel klein boven het bedrag. */
   label?: string
+  /** De kleur van de pas, naar het klantniveau. */
+  kleur?: PasKleur
+  /** De naam van het niveau, klein naast "Wallet". */
+  niveau?: string
+  /** Klein, voor een overzicht: alleen beeldmerk en het grote woord. */
+  compact?: boolean
 }) {
+  const licht = LICHT.has(kleur)
   const kaart = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -70,39 +88,51 @@ export function WalletKaart({
         ref={kaart}
         role="img"
         aria-label={`${walletNaam}: ${saldo}${ondertitel ? `, ${ondertitel}` : ''}. ${organisatie}`}
-        className="jr-pas relative aspect-[1.586/1] w-full max-w-[420px] select-none overflow-hidden rounded-[18px] text-white shadow-[0_24px_60px_-18px_rgba(0,57,103,0.55)] transition-transform duration-300 ease-out [transform:rotateX(var(--rx,0deg))_rotateY(var(--ry,0deg))] [transform-style:preserve-3d]"
+        data-kleur={kleur}
+        className={`jr-pas relative aspect-[1.586/1] w-full max-w-[420px] select-none overflow-hidden rounded-[18px] ${licht ? 'text-[#1C1C1E]' : 'text-white'} shadow-[0_24px_60px_-18px_rgba(0,0,0,0.45)] transition-transform duration-300 ease-out [transform:rotateX(var(--rx,0deg))_rotateY(var(--ry,0deg))] [transform-style:preserve-3d]`}
       >
         {/* De stijl van het James Robinson-doek: zilverblauw, donkere vormen en korrel. */}
         <div aria-hidden className="jr-pas-verloop absolute inset-0" />
         <div aria-hidden className="jr-pas-korrel absolute inset-0" />
+        {METAAL.has(kleur) && (
+          <div aria-hidden className="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(0,0,0,0.30),transparent_32%,transparent_52%,rgba(0,0,0,0.42))]" />
+        )}
         {/* De glans die de wijzer volgt. */}
         <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_var(--gx,50%)_var(--gy,30%),rgba(255,255,255,0.28),transparent_45%)] mix-blend-soft-light" />
         {/* Glazen rand. */}
-        <div aria-hidden className="pointer-events-none absolute inset-0 rounded-[18px] ring-1 ring-inset ring-white/25" />
+        <div aria-hidden className={`pointer-events-none absolute inset-0 rounded-[18px] ring-1 ring-inset ${licht ? 'ring-black/10' : 'ring-white/25'}`} />
 
+        {compact ? (
+          <div className="relative h-full p-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={licht ? '/wallet/beeldmerk-donker.png' : '/wallet/beeldmerk-wit.png'} alt="" className="absolute right-3 top-3 h-5 w-auto" />
+            <p className="absolute bottom-3 left-3 text-[20px] font-normal leading-none tracking-[-0.02em]">{saldo}</p>
+          </div>
+        ) : (
         <div className="relative h-full p-5 sm:p-6">
           {/* Linksboven de naam, rechtsboven het beeldmerk. */}
           <div className="flex items-start justify-between gap-3">
             <span className="inline-flex items-baseline gap-2 leading-none">
               <span className="text-[14px] font-normal tracking-tight">James Robinson</span>
-              <span className="text-xs text-white/70">Wallet</span>
+              <span className={`text-xs ${licht ? 'text-black/60' : 'text-white/70'}`}>Wallet{niveau ? ` · ${niveau}` : ''}</span>
             </span>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/wallet/beeldmerk-wit.png" alt="" className="h-8 w-auto sm:h-9" />
+             <img src={licht ? '/wallet/beeldmerk-donker.png' : '/wallet/beeldmerk-wit.png'} alt="" className="h-8 w-auto sm:h-9" />
           </div>
 
           {/* Alleen het budget, groot, waar op het doek de slogan staat. */}
           <div className="absolute bottom-5 left-5 right-14 sm:bottom-6 sm:left-6">
-            <p className="text-xs text-white/75">{label}</p>
-            <p className={`tabular mt-1.5 text-[34px] font-normal leading-none tracking-[-0.02em] sm:text-[44px] ${negatief ? 'text-[#FFD0CC]' : ''}`}>{saldo}</p>
-            {status && <span className="mt-2 inline-block rounded-full bg-white/20 px-2.5 py-0.5 text-xs backdrop-blur">{status}</span>}
+            <p className={`text-xs ${licht ? 'text-black/65' : 'text-white/75'}`}>{label}</p>
+            <p className={`tabular mt-1.5 text-[34px] font-normal leading-none tracking-[-0.02em] sm:text-[44px] ${negatief ? (licht ? 'text-[#B3261E]' : 'text-[#FFD0CC]') : ''}`}>{saldo}</p>
+            {status && <span className={`mt-2 inline-block rounded-full ${licht ? 'bg-black/10' : 'bg-white/20'} px-2.5 py-0.5 text-xs backdrop-blur`}>{status}</span>}
           </div>
 
           {/* Rechts, verticaal in lime: de klant. */}
-          <span className="absolute bottom-5 right-4 whitespace-nowrap text-[13px] tracking-[0.02em] text-[#DDE180] [writing-mode:vertical-rl] rotate-180 sm:bottom-6 sm:right-5 sm:text-[15px]">
+          <span className={`absolute bottom-5 right-4 whitespace-nowrap text-[13px] tracking-[0.02em] ${licht ? 'text-black/70' : 'text-[#DDE180]'} [writing-mode:vertical-rl] rotate-180 sm:bottom-6 sm:right-5 sm:text-[15px]`}>
             {organisatie}
           </span>
         </div>
+        )}
       </div>
     </div>
   )

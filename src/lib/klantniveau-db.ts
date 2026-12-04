@@ -1,12 +1,30 @@
 /* -------------------------------------------------------------------------
    Klantniveau en prijsafspraken in de database. De regels zelf staan in
    klantniveau.ts; hier het lezen, berekenen en bewaren.
+
+   Het jaar rond:
+   - Elke nacht werkt de nachtrun (netlify/functions/klantniveaus.mts) de
+     omzet van het lopende jaar bij. Die voedt de voortgangsbalk.
+   - In de nacht van 31 december op 1 januari ziet de nachtrun dat er voor
+     het nieuwe jaar nog geen niveaus zijn, en berekent ze. Mist hij die
+     nacht, dan haalt hij het de nacht erna in.
+   - Tot die berekening er is, ziet een klant zijn niveau van het jaar ervoor.
    ------------------------------------------------------------------------- */
 
-import { and, desc, eq, isNotNull, isNull, lt } from 'drizzle-orm'
+import { and, desc, eq, isNotNull, isNull, lt, lte, sql } from 'drizzle-orm'
 import { db } from '@/db'
-import { klantNiveaus, organizations, prijsafspraken } from '@/db/schema'
-import { kortingVoor, niveauVoor, type Afspraak, type Korting, type Niveau } from './klantniveau'
+import { klantNiveauInstellingen, klantNiveaus, klantOmzet, organizations, prijsafspraken } from '@/db/schema'
+import {
+  kortingVoor,
+  NIVEAUS,
+  niveauVoor,
+  opVolgorde,
+  VOLGORDE,
+  type Afspraak,
+  type Korting,
+  type Niveau,
+  type NiveauInstelling,
+} from './klantniveau'
 import { moneybirdClient, type MoneybirdFactuur } from './moneybird/client'
 import { omzetPerContact, uitgeslotenGrootboeken } from './moneybird/omzet'
 import { datumInNederland } from './moneybird/planning'
@@ -16,54 +34,145 @@ export class KlantniveauFout extends Error {}
 /** Het eerste jaar met facturen in Moneybird. */
 const EERSTE_JAAR = 2018
 
+type Bron = { facturen: MoneybirdFactuur[]; grootboeken: { id: string; name: string }[] }
+
+/* ------------------------------ Instellingen ----------------------------- */
+
+/** De niveaus zoals ze in Beheer → Klantniveaus staan, op volgorde. */
+export async function leesNiveaus(): Promise<NiveauInstelling[]> {
+  const rijen = await db.select().from(klantNiveauInstellingen)
+  if (rijen.length === 0) return [...NIVEAUS]
+  return opVolgorde(rijen.map((r) => ({
+    niveau: r.niveau,
+    naam: r.naam,
+    vanafCents: r.vanafCents,
+    kortingHonderdsten: r.kortingHonderdsten,
+    voordelen: r.voordelen,
+  })))
+}
+
 /**
- * Rekent voor elk klantbedrijf met een Moneybird-koppeling het niveau voor
- * `jaar` uit, op de omzet van het jaar ervoor, en legt het vast. Opnieuw
- * draaien overschrijft de berekening van dat jaar: handig als er in januari
- * nog een factuur over het oude jaar bij komt.
+ * Past één niveau aan. De drempels moeten oplopen (Brons onder Zilver onder
+ * Goud onder Blue), anders klopt de ladder niet meer.
  */
-export async function berekenNiveaus(
-  jaar: number,
-  bron: { facturen: MoneybirdFactuur[]; grootboeken: { id: string; name: string }[] } | null = null,
-): Promise<{ bedrijven: number; perNiveau: Record<Niveau, number> }> {
-  if (!Number.isInteger(jaar) || jaar <= EERSTE_JAAR || jaar > 2100) throw new KlantniveauFout('Kies een geldig jaar.')
+export async function bewaarNiveauInstelling(
+  niveau: Niveau,
+  waarden: { naam: string; vanafCents: number; kortingHonderdsten: number; voordelen: string[] },
+  door: string | null,
+): Promise<void> {
+  const naam = waarden.naam.trim()
+  if (!naam) throw new KlantniveauFout('Geef het niveau een naam.')
+  if (!Number.isInteger(waarden.vanafCents) || waarden.vanafCents < 0) throw new KlantniveauFout('De drempel kan niet negatief zijn.')
+  if (niveau === 'black_label' && waarden.vanafCents !== 0) throw new KlantniveauFout('Black Label is de instap: de drempel blijft € 0.')
+  if (!(waarden.kortingHonderdsten >= 0 && waarden.kortingHonderdsten <= 10_000)) throw new KlantniveauFout('De korting ligt tussen 0% en 100%.')
+  const voordelen = waarden.voordelen.map((v) => v.trim()).filter(Boolean)
 
-  let data = bron
-  if (!data) {
-    // Ruime tijd: dit zijn alle facturen sinds 2018, in pagina's van 100.
-    const client = moneybirdClient(AbortSignal.timeout(120_000))
-    const [grootboeken, facturen] = await Promise.all([
-      client.grootboeken(),
-      client.facturenInPeriode(`${EERSTE_JAAR}-01-01`, `${jaar - 1}-12-31`),
-    ])
-    data = { facturen, grootboeken }
+  const huidig = await leesNiveaus()
+  const nieuw = huidig.map((n) => (n.niveau === niveau ? { ...n, ...waarden, naam } : n))
+  for (let i = 1; i < nieuw.length; i++) {
+    if (nieuw[i]!.vanafCents <= nieuw[i - 1]!.vanafCents) {
+      throw new KlantniveauFout(`De drempel van ${nieuw[i]!.naam} moet hoger zijn dan die van ${nieuw[i - 1]!.naam}.`)
+    }
   }
+  const rij = { naam, vanafCents: waarden.vanafCents, kortingHonderdsten: waarden.kortingHonderdsten, voordelen, updatedByUserId: door, updatedAt: new Date() }
+  await db.insert(klantNiveauInstellingen).values({ niveau, ...rij })
+    .onConflictDoUpdate({ target: klantNiveauInstellingen.niveau, set: rij })
+}
 
-  const uitgesloten = uitgeslotenGrootboeken(data.grootboeken)
-  if (uitgesloten.size === 0) {
+/* ------------------------------- Berekenen ------------------------------- */
+
+async function haalUitMoneybird(van: string, tot: string): Promise<Bron> {
+  // Ruime tijd: bij het jaarniveau zijn dit alle facturen sinds 2018, in pagina's van 100.
+  const client = moneybirdClient(AbortSignal.timeout(240_000))
+  const [grootboeken, facturen] = await Promise.all([client.grootboeken(), client.facturenInPeriode(van, tot)])
+  return { facturen, grootboeken }
+}
+
+function uitgesloten(bron: Bron): Set<string> {
+  const ids = uitgeslotenGrootboeken(bron.grootboeken)
+  if (ids.size === 0) {
     // Zonder dit grootboek telt doorbelast advertentiebudget mee als omzet. Liever stoppen dan te hoog uitkomen.
     throw new KlantniveauFout('Het grootboek voor advertentiebudget (Adspend) is niet gevonden in Moneybird.')
   }
-  const vorigJaar = String(jaar - 1)
-  const basis = omzetPerContact(data.facturen.filter((f) => (f.invoice_date ?? '').startsWith(vorigJaar)), uitgesloten)
-  const totaal = omzetPerContact(data.facturen.filter((f) => (f.invoice_date ?? '') < `${jaar}-01-01`), uitgesloten)
+  return ids
+}
 
-  const bedrijven = await db
+async function gekoppeldeBedrijven() {
+  return db
     .select({ id: organizations.id, contactId: organizations.moneybirdContactId })
     .from(organizations)
     .where(and(isNotNull(organizations.moneybirdContactId), isNull(organizations.samengevoegdIn)))
+}
+
+/** Werkt de omzet van één jaar bij, uit Moneybird. Voor de balk, en als basis voor het niveau van het jaar erna. */
+export async function werkOmzetBij(jaar: number, bron: Bron | null = null): Promise<number> {
+  if (!Number.isInteger(jaar) || jaar < EERSTE_JAAR || jaar > 2100) throw new KlantniveauFout('Kies een geldig jaar.')
+  const data = bron ?? (await haalUitMoneybird(`${jaar}-01-01`, `${jaar}-12-31`))
+  const omzet = omzetPerContact(data.facturen.filter((f) => (f.invoice_date ?? '').startsWith(String(jaar))), uitgesloten(data))
+  const bedrijven = await gekoppeldeBedrijven()
+  for (const b of bedrijven) {
+    const omzetCents = Math.max(0, omzet.get(b.contactId!) ?? 0)
+    await db.insert(klantOmzet).values({ organizationId: b.id, jaar, omzetCents })
+      .onConflictDoUpdate({ target: [klantOmzet.organizationId, klantOmzet.jaar], set: { omzetCents, bijgewerktOp: new Date() } })
+  }
+  return bedrijven.length
+}
+
+/** Voor welke jaren de omzet al is opgehaald, en wanneer. */
+export async function opgehaaldeJaren(): Promise<Map<number, Date>> {
+  const rijen = await db
+    .select({ jaar: klantOmzet.jaar, op: sql<Date>`max(${klantOmzet.bijgewerktOp})` })
+    .from(klantOmzet)
+    .groupBy(klantOmzet.jaar)
+  return new Map(rijen.map((r) => [r.jaar, new Date(r.op)]))
+}
+
+/**
+ * Rekent voor elk klantbedrijf met een Moneybird-koppeling het niveau voor
+ * `jaar` uit en legt het vast: Brons tot en met Goud op de omzet van het jaar
+ * ervoor, Blue op alle jaren samen. Gebruikt de opgehaalde jaaromzet, niet
+ * Moneybird zelf: zo past het in de nachtrun.
+ *
+ * Opnieuw draaien overschrijft de berekening van dat jaar, behalve een niveau
+ * dat het team met de hand heeft gezet. Met alleenOmhoog gaat geen klant
+ * omlaag: voor januari, als er nog een late factuur over het oude jaar komt
+ * terwijl klanten hun niveau al zien.
+ */
+export async function berekenNiveaus(
+  jaar: number,
+  opties: { alleenOmhoog?: boolean } = {},
+): Promise<{ bedrijven: number; perNiveau: Record<Niveau, number> }> {
+  if (!Number.isInteger(jaar) || jaar <= EERSTE_JAAR || jaar > 2100) throw new KlantniveauFout('Kies een geldig jaar.')
+  const jaren = await opgehaaldeJaren()
+  if (!jaren.has(jaar - 1)) throw new KlantniveauFout(`De omzet van ${jaar - 1} is nog niet opgehaald.`)
+
+  const omzetRijen = await db.select().from(klantOmzet).where(lt(klantOmzet.jaar, jaar))
+  const basis = new Map<string, number>()
+  const totaal = new Map<string, number>()
+  for (const r of omzetRijen) {
+    if (r.jaar === jaar - 1) basis.set(r.organizationId, r.omzetCents)
+    totaal.set(r.organizationId, (totaal.get(r.organizationId) ?? 0) + r.omzetCents)
+  }
+  const niveaus = await leesNiveaus()
+  const bedrijven = await gekoppeldeBedrijven()
 
   // Blue blijft: wie het ooit was, houdt het.
   const blue = new Set(
     (await db.select({ id: klantNiveaus.organizationId }).from(klantNiveaus)
       .where(and(eq(klantNiveaus.niveau, 'blue'), lt(klantNiveaus.jaar, jaar)))).map((r) => r.id),
   )
+  const bestaand = new Map(
+    (await db.select().from(klantNiveaus).where(eq(klantNiveaus.jaar, jaar))).map((r) => [r.organizationId, r]),
+  )
 
   const perNiveau: Record<Niveau, number> = { black_label: 0, brons: 0, zilver: 0, goud: 0, blue: 0 }
   for (const b of bedrijven) {
-    const basisCents = Math.max(0, basis.get(b.contactId!) ?? 0)
-    const totaalCents = Math.max(basisCents, totaal.get(b.contactId!) ?? 0)
-    const niveau = blue.has(b.id) ? 'blue' : niveauVoor(basisCents, totaalCents)
+    const basisCents = basis.get(b.id) ?? 0
+    const totaalCents = Math.max(basisCents, totaal.get(b.id) ?? 0)
+    const oud = bestaand.get(b.id)
+    let niveau: Niveau = blue.has(b.id) ? 'blue' : niveauVoor(basisCents, totaalCents, niveaus)
+    if (oud?.handmatig) niveau = oud.niveau
+    else if (oud && opties.alleenOmhoog && VOLGORDE.indexOf(oud.niveau) > VOLGORDE.indexOf(niveau)) niveau = oud.niveau
     perNiveau[niveau]++
     await db
       .insert(klantNiveaus)
@@ -76,6 +185,60 @@ export async function berekenNiveaus(
   return { bedrijven: bedrijven.length, perNiveau }
 }
 
+/**
+ * De nachtrun, elke nacht kort na middernacht (Nederlandse tijd):
+ * - de omzet van het lopende jaar bijwerken, voor de balk;
+ * - in de eerste nacht van het jaar de nieuwe niveaus berekenen; mist hij
+ *   die, dan de nacht erna;
+ * - de eerste twee weken van januari ook het oude jaar bijwerken (late
+ *   facturen) en de niveaus opnieuw berekenen, maar alleen omhoog.
+ */
+export async function nachtrun(nu = new Date()): Promise<string> {
+  const dag = datumInNederland(nu)
+  const jaar = Number(dag.slice(0, 4))
+  const januari = dag.slice(5, 7) === '01' && Number(dag.slice(8, 10)) <= 15
+  const delen: string[] = []
+
+  if (januari) {
+    await werkOmzetBij(jaar - 1)
+    delen.push(`omzet ${jaar - 1} bijgewerkt`)
+  }
+  const [al] = await db.select({ id: klantNiveaus.id }).from(klantNiveaus)
+    .where(and(eq(klantNiveaus.jaar, jaar), eq(klantNiveaus.handmatig, false))).limit(1)
+  if (!al || januari) {
+    const r = await berekenNiveaus(jaar, { alleenOmhoog: !!al })
+    delen.push(`niveaus ${jaar}: ${VOLGORDE.map((n) => `${n} ${r.perNiveau[n]}`).join(', ')}`)
+  }
+  delen.push(`omzet ${jaar} bijgewerkt voor ${await werkOmzetBij(jaar)} bedrijven`)
+  return delen.join('; ')
+}
+
+/* --------------------------- Handmatig niveau ---------------------------- */
+
+/** Zet het niveau van één klant voor een jaar met de hand. De berekening laat het daarna staan. */
+export async function zetNiveauHandmatig(organizationId: string, jaar: number, niveau: Niveau, reden: string): Promise<void> {
+  if (!reden.trim()) throw new KlantniveauFout('Schrijf erbij waarom je het niveau met de hand zet.')
+  if (!VOLGORDE.includes(niveau)) throw new KlantniveauFout('Onbekend niveau.')
+  const set = { niveau, handmatig: true, reden: reden.trim(), berekendOp: new Date() }
+  await db.insert(klantNiveaus).values({ organizationId, jaar, basisOmzetCents: 0, totaalOmzetCents: 0, ...set })
+    .onConflictDoUpdate({ target: [klantNiveaus.organizationId, klantNiveaus.jaar], set })
+}
+
+/** Terug naar wat de berekening zegt, op de omzet die er al bij staat. */
+export async function herstelBerekendNiveau(organizationId: string, jaar: number): Promise<void> {
+  const [rij] = await db.select().from(klantNiveaus)
+    .where(and(eq(klantNiveaus.organizationId, organizationId), eq(klantNiveaus.jaar, jaar)))
+  if (!rij) return
+  const niveaus = await leesNiveaus()
+  const eerderBlue = await db.select({ id: klantNiveaus.id }).from(klantNiveaus)
+    .where(and(eq(klantNiveaus.organizationId, organizationId), eq(klantNiveaus.niveau, 'blue'), eq(klantNiveaus.handmatig, false), lt(klantNiveaus.jaar, jaar))).limit(1)
+  const niveau = eerderBlue.length ? 'blue' : niveauVoor(rij.basisOmzetCents, rij.totaalOmzetCents, niveaus)
+  await db.update(klantNiveaus).set({ niveau, handmatig: false, reden: null })
+    .where(eq(klantNiveaus.id, rij.id))
+}
+
+/* --------------------------------- Lezen --------------------------------- */
+
 function naarAfspraak(r: typeof prijsafspraken.$inferSelect | undefined): Afspraak | null {
   if (!r) return null
   if (r.soort === 'vaste_korting') {
@@ -87,36 +250,64 @@ function naarAfspraak(r: typeof prijsafspraken.$inferSelect | undefined): Afspra
 export type KlantPrijzen = {
   jaar: number
   niveau: Niveau
-  /** De berekening van dit jaar, of null als die er nog niet is (dan Black Label). */
-  berekening: { basisOmzetCents: number; totaalOmzetCents: number; berekendOp: Date } | null
+  niveaus: NiveauInstelling[]
+  /** De vastgelegde rij voor dit niveau, of null (dan Black Label). Kan van het jaar ervoor zijn, vlak na de jaarwisseling. */
+  berekening: {
+    jaar: number
+    basisOmzetCents: number
+    totaalOmzetCents: number
+    berekendOp: Date
+    handmatig: boolean
+    reden: string | null
+  } | null
+  /** De omzet tot nu toe in dit jaar, voor de balk; null als die nog niet is opgehaald. */
+  omzetDitJaar: { omzetCents: number; bijgewerktOp: Date } | null
   incasso: boolean
   afspraak: Afspraak | null
   korting: Korting
 }
 
-/** Niveau, afspraak en de korting die daaruit volgt, voor een klant op een dag. */
+/** Niveau, afspraak, lopende omzet en de korting die daaruit volgt, voor een klant op een dag. */
 export async function klantPrijzen(organizationId: string, nu = new Date()): Promise<KlantPrijzen> {
   const dag = datumInNederland(nu)
   const jaar = Number(dag.slice(0, 4))
-  const [[bedrijf], [rij], [afspraakRij]] = await Promise.all([
+  const [[bedrijf], [rij], [afspraakRij], [omzet], niveaus] = await Promise.all([
     db.select({ incasso: organizations.automatischeIncasso }).from(organizations).where(eq(organizations.id, organizationId)),
+    // Het niveau van dit jaar; is dat er (nog) niet, dan dat van het jaar ervoor.
     db.select().from(klantNiveaus)
-      .where(and(eq(klantNiveaus.organizationId, organizationId), eq(klantNiveaus.jaar, jaar)))
-      .orderBy(desc(klantNiveaus.berekendOp)).limit(1),
+      .where(and(eq(klantNiveaus.organizationId, organizationId), lte(klantNiveaus.jaar, jaar)))
+      .orderBy(desc(klantNiveaus.jaar)).limit(1),
     db.select().from(prijsafspraken).where(eq(prijsafspraken.organizationId, organizationId)),
+    db.select().from(klantOmzet).where(and(eq(klantOmzet.organizationId, organizationId), eq(klantOmzet.jaar, jaar))),
+    leesNiveaus(),
   ])
   if (!bedrijf) throw new KlantniveauFout('Onbekend bedrijf.')
-  const niveau: Niveau = rij?.niveau ?? 'black_label'
+  // Een rij van twee jaar terug is geen niveau meer: dan is er gewoon niets berekend.
+  const geldig = rij && rij.jaar >= jaar - 1 ? rij : undefined
+  const niveau: Niveau = geldig?.niveau ?? 'black_label'
   const afspraak = naarAfspraak(afspraakRij)
   return {
     jaar,
     niveau,
-    berekening: rij ? { basisOmzetCents: rij.basisOmzetCents, totaalOmzetCents: rij.totaalOmzetCents, berekendOp: rij.berekendOp } : null,
+    niveaus,
+    berekening: geldig
+      ? {
+          jaar: geldig.jaar,
+          basisOmzetCents: geldig.basisOmzetCents,
+          totaalOmzetCents: geldig.totaalOmzetCents,
+          berekendOp: geldig.berekendOp,
+          handmatig: geldig.handmatig,
+          reden: geldig.reden,
+        }
+      : null,
+    omzetDitJaar: omzet ? { omzetCents: omzet.omzetCents, bijgewerktOp: omzet.bijgewerktOp } : null,
     incasso: bedrijf.incasso,
     afspraak,
-    korting: kortingVoor({ niveau, incasso: bedrijf.incasso, afspraak, dag }),
+    korting: kortingVoor({ niveau, incasso: bedrijf.incasso, afspraak, dag, niveaus }),
   }
 }
+
+/* ------------------------- Afspraken en incasso -------------------------- */
 
 /** Legt een prijsafspraak vast, of vervangt de bestaande. */
 export async function bewaarAfspraak(organizationId: string, afspraak: Afspraak, door: string | null): Promise<void> {
@@ -148,16 +339,18 @@ export async function zetIncasso(organizationId: string, aan: boolean): Promise<
 }
 
 /** Hoeveel klanten er per niveau in een jaar zitten, en wanneer dat berekend is. */
-export async function niveauTelling(jaar: number): Promise<{ perNiveau: Record<Niveau, number>; berekendOp: Date | null }> {
+export async function niveauTelling(jaar: number): Promise<{ perNiveau: Record<Niveau, number>; berekendOp: Date | null; handmatig: number }> {
   const rijen = await db
-    .select({ niveau: klantNiveaus.niveau, berekendOp: klantNiveaus.berekendOp })
+    .select({ niveau: klantNiveaus.niveau, berekendOp: klantNiveaus.berekendOp, handmatig: klantNiveaus.handmatig })
     .from(klantNiveaus)
     .where(eq(klantNiveaus.jaar, jaar))
   const perNiveau: Record<Niveau, number> = { black_label: 0, brons: 0, zilver: 0, goud: 0, blue: 0 }
   let berekendOp: Date | null = null
+  let handmatig = 0
   for (const r of rijen) {
     perNiveau[r.niveau]++
-    if (!berekendOp || r.berekendOp > berekendOp) berekendOp = r.berekendOp
+    if (r.handmatig) handmatig++
+    else if (!berekendOp || r.berekendOp > berekendOp) berekendOp = r.berekendOp
   }
-  return { perNiveau, berekendOp }
+  return { perNiveau, berekendOp, handmatig }
 }
