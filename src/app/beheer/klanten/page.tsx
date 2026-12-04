@@ -23,6 +23,9 @@ import { getMaandbudgetPerKlant } from '@/lib/billing'
 import { getHuidigeStappen } from '@/lib/klantreis'
 import { metGeheugen } from '@/lib/cache'
 import { aantalOpen } from '@/lib/moneybird/koppelen-db'
+import { leesNiveaus, niveausVoorLijst } from '@/lib/klantniveau-db'
+import { niveauInfo } from '@/lib/klantniveau'
+import { NiveauPasje } from '@/components/NiveauPasje'
 
 /**
  * Netlify kapt een functie standaard na tien seconden af. Deze pagina haalt
@@ -85,6 +88,19 @@ export default async function BeheerPage({
     const o = k.organization
     if (o.walletClickupListId && o.walletFacturenVanaf) return o.retainerSaldoCents
     return k.totalBalanceCents
+  }
+  // Het klantniveau zoals de pas het toont. Kan het even niet, dan geen pasjes in plaats van een kapotte lijst.
+  const [niveauPer, niveauNamen] = await Promise.all([
+    metGeheugen('klanten:niveaus', () => niveausVoorLijst()).catch(() => new Map()),
+    leesNiveaus().catch(() => null),
+  ])
+  const pasje = (k: (typeof alle)[number]) => {
+    if (k.organization.status !== 'client' || !niveauNamen) return null
+    const n = niveauPer.get(k.organization.id) ?? null
+    const niveau = n?.niveau ?? 'black_label'
+    const naam = niveauInfo(niveau, niveauNamen).naam
+    const titel = n ? `${naam} ${n.jaar}${n.voorlopig ? ', voorlopig: op de omzet van dit jaar tot nu' : ''}` : `${naam}: nog geen omzet uit Moneybird`
+    return <NiveauPasje niveau={niveau} naam={naam} titel={titel} />
   }
   const totaal = klanten.reduce((acc, k) => acc + (budget(k) ?? 0), 0)
   const negatief = klanten.filter((k) => (budget(k) ?? 0) < 0)
@@ -294,14 +310,21 @@ export default async function BeheerPage({
                         </p>
                         {(() => {
                           const b = budget(k)
-                          if (b === null) return <p className="text-[15px] text-gray-600" title="Nog niet berekend. Open de klantpagina of wacht op de nachtrun.">—</p>
+                          const bedrag = b === null
+                            ? <p className="text-[15px] text-gray-600" title="Nog niet berekend. Open de klantpagina of wacht op de nachtrun.">—</p>
+                            : (
+                              <p
+                                className={`text-[15px] font-semibold ${b > 0 ? 'text-[#1D7D3F]' : b < 0 ? 'text-[#C02A22]' : 'text-jr-text'}`}
+                                title={k.organization.retainerSaldoOp && k.organization.walletClickupListId ? `Berekend ${formatRelative(k.organization.retainerSaldoOp)}` : undefined}
+                              >
+                                {formatSaldo(b)}
+                              </p>
+                            )
                           return (
-                            <p
-                              className={`text-[15px] font-semibold ${b > 0 ? 'text-[#1D7D3F]' : b < 0 ? 'text-[#C02A22]' : 'text-jr-text'}`}
-                              title={k.organization.retainerSaldoOp && k.organization.walletClickupListId ? `Berekend ${formatRelative(k.organization.retainerSaldoOp)}` : undefined}
-                            >
-                              {formatSaldo(b)}
-                            </p>
+                            <div className="mt-0.5 flex items-center justify-end gap-3">
+                              {pasje(k)}
+                              {bedrag}
+                            </div>
                           )
                         })()}
                       </div>

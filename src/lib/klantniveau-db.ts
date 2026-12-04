@@ -336,6 +336,28 @@ export async function voorlopigeIndeling(jaar: number): Promise<VoorlopigeRij[] 
 }
 
 /**
+ * Per bedrijf het niveau zoals de pas het toont, voor de bedrijvenlijst.
+ * Voor de start van het programma: de voorlopige indeling van volgend jaar,
+ * op de omzet van dit jaar tot nu. Daarna: het vastgelegde niveau van dit
+ * jaar (of, vlak na de jaarwisseling, dat van vorig jaar).
+ */
+export async function niveausVoorLijst(nu = new Date()): Promise<Map<string, { niveau: Niveau; jaar: number; voorlopig: boolean }>> {
+  const jaar = Number(datumInNederland(nu).slice(0, 4))
+  if (!programmaGestart(nu)) {
+    const rijen = (await voorlopigeIndeling(jaar + 1)) ?? []
+    return new Map(rijen.map((r) => [r.organizationId, { niveau: r.niveau, jaar: jaar + 1, voorlopig: !r.handmatig }]))
+  }
+  const rijen = await db
+    .select({ id: klantNiveaus.organizationId, niveau: klantNiveaus.niveau, jaar: klantNiveaus.jaar })
+    .from(klantNiveaus)
+    .where(and(lte(klantNiveaus.jaar, jaar), sql`${klantNiveaus.jaar} >= ${jaar - 1}`))
+    .orderBy(desc(klantNiveaus.jaar))
+  const uit = new Map<string, { niveau: Niveau; jaar: number; voorlopig: boolean }>()
+  for (const r of rijen) if (!uit.has(r.id)) uit.set(r.id, { niveau: r.niveau, jaar: r.jaar, voorlopig: false })
+  return uit
+}
+
+/**
  * De nachtrun, elke nacht kort na middernacht (Nederlandse tijd):
  * - de omzet van het lopende jaar bijwerken, voor de balk;
  * - in de eerste nacht van het jaar de nieuwe niveaus berekenen; mist hij

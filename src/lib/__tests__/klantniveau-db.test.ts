@@ -60,6 +60,11 @@ test('omzet per jaar, niveaus daarop, Blue houden, handmatig en een afspraak die
   const g = await kn.klantPrijzen(goud!.id, winter('2027-02-01'))
   assert.equal(g.niveau, 'goud')
   assert.equal(g.berekening?.basisOmzetCents, 8_000_000)
+  // De bedrijvenlijst toont hetzelfde niveau als de pas.
+  const lijst = await kn.niveausVoorLijst(winter('2027-02-01'))
+  assert.deepEqual(lijst.get(goud!.id), { niveau: 'goud', jaar: 2027, voorlopig: false })
+  const voorlopig = await kn.niveausVoorLijst(winter('2026-11-01'))
+  assert.equal(voorlopig.get(goud!.id)?.voorlopig, true, 'voor de start: de voorlopige indeling')
   assert.equal(g.korting.kortingHonderdsten, 800)
   assert.equal((await kn.klantPrijzen(blue!.id, winter('2027-02-01'))).niveau, 'blue')
 
