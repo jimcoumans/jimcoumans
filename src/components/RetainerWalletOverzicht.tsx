@@ -1,5 +1,5 @@
 import { formatDate } from '@/lib/dates'
-import { formatCents, formatSignedCents } from '@/lib/money'
+import { formatCents, formatSaldo, formatSignedCents } from '@/lib/money'
 import type { RetainerWallet } from '@/lib/retainer-wallet/laden'
 import { UitklapLijst } from './UitklapLijst'
 import { WalletKaart, type PasKleur } from './WalletKaart'
@@ -47,9 +47,8 @@ export function RetainerWalletOverzicht({ wallet, beheer = false, limiet, offset
         <WalletKaart
           organisatie={pas.organisatie}
           walletNaam="Retainerwallet"
-          saldo={formatCents(wallet.saldoCents)}
+          saldo={formatSaldo(wallet.saldoCents)}
           label={wallet.saldoCents < 0 ? 'Openstaand bedrag' : 'Resterend budget'}
-          negatief={wallet.saldoCents < 0}
           kleur={pas.kleur}
           niveau={pas.niveau}
         />

@@ -58,7 +58,7 @@ import { PERIODES, periodeGrenzen, perBron, type Periode } from '@/lib/performan
 import { getTijdlijn, laatsteContact } from '@/lib/tijdlijn'
 import { BookServiceForm } from '@/components/BookServiceForm'
 import { aantalMetEenheid } from '@/lib/quantity'
-import { formatCents, formatEuro, formatSignedCents } from '@/lib/money'
+import { formatCents, formatEuro, formatSaldo, formatSignedCents } from '@/lib/money'
 import { MoneybirdFacturen } from '@/components/MoneybirdFacturen'
 import { KlantPrijzen } from '@/components/KlantPrijzen'
 import { RetainerWalletOverzicht } from '@/components/RetainerWalletOverzicht'
@@ -246,8 +246,7 @@ export default async function KlantPage({
             <WalletKaart
               organisatie={klant.organization.name}
               walletNaam="Actueel budget"
-              saldo={saldo === null ? '—' : formatCents(saldo)}
-              negatief={(saldo ?? 0) < 0}
+              saldo={saldo === null ? '—' : formatSaldo(saldo)}
               label="Actueel budget"
               kleur={pasNiveau ? pasKleur(pasNiveau) : 'blue'}
               niveau={prijzen && pasNiveau ? `${niveauInfo(pasNiveau, prijzen.niveaus).naam}${prijzen.gestart ? '' : ` ${prijzen.verwacht.jaar}`}` : undefined}
