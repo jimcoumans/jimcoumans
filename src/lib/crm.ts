@@ -847,6 +847,7 @@ export const COMMON_SYSTEMS = [
 /* --------------------------- Bedrijfsgegevens --------------------------- */
 
 export type OrganizationDetails = {
+  name?: string
   status?: 'prospect' | 'client' | 'former'
   industry?: string | null
   kvkNumber?: string | null
@@ -897,6 +898,7 @@ export async function updateOrganizationDetails(
   await db
     .update(organizations)
     .set({
+      ...(input.name !== undefined && { name: input.name.trim() }),
       ...(input.status !== undefined && { status: input.status }),
       ...(input.industry !== undefined && { industry: input.industry }),
       ...(input.kvkNumber !== undefined && { kvkNumber: input.kvkNumber }),

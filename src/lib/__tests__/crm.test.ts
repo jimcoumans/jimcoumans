@@ -291,6 +291,17 @@ test('bedrijfsgegevens worden opgeslagen', async () => {
   assert.ok(org!.clientSince instanceof Date)
 })
 
+test('de naam van een bedrijf wijzigen, zonder dat het webadres verandert', async () => {
+  const [voor] = await db.select().from(organizations).where(eq(organizations.id, orgB))
+  await updateOrganizationDetails(orgB, { name: `  Arriva Limburg ${suffix}  ` })
+  const [na] = await db.select().from(organizations).where(eq(organizations.id, orgB))
+  assert.equal(na!.name, `Arriva Limburg ${suffix}`)
+  assert.equal(na!.slug, voor!.slug)
+  await updateOrganizationDetails(orgB, { phone: '043 000 00 00' })
+  const [daarna] = await db.select().from(organizations).where(eq(organizations.id, orgB))
+  assert.equal(daarna!.name, `Arriva Limburg ${suffix}`, 'zonder naam in de wijziging blijft de naam staan')
+})
+
 test('een lege wijziging laat bestaande gegevens staan', async () => {
   await updateOrganizationDetails(orgA, { phone: '043 601 22 38' })
 

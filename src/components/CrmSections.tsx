@@ -908,6 +908,15 @@ export function Bedrijfsgegevens({
             <input type="hidden" name="organizationId" value={org.id} />
             <input type="hidden" name="slug" value={slug} />
 
+            <div className="sm:col-span-2">
+              <Field
+                label="Naam"
+                name="bedrijfsnaamCrm"
+                required
+                defaultValue={org.name}
+                hint="De naam waaronder we het bedrijf kennen. De naam op de factuur staat in Moneybird. Het webadres van deze pagina blijft hetzelfde."
+              />
+            </div>
             <Select
               label="Status"
               name="status"
