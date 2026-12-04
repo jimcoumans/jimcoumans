@@ -57,6 +57,7 @@ import { BookServiceForm } from '@/components/BookServiceForm'
 import { aantalMetEenheid } from '@/lib/quantity'
 import { formatCents, formatEuro, formatSignedCents } from '@/lib/money'
 import { MoneybirdFacturen } from '@/components/MoneybirdFacturen'
+import { KlantPrijzen } from '@/components/KlantPrijzen'
 import { RetainerWalletOverzicht } from '@/components/RetainerWalletOverzicht'
 import { UitklapLijst } from '@/components/UitklapLijst'
 import { ClickUpWalletLijstVeld } from '@/components/ClickUpWalletLijstVeld'
@@ -382,6 +383,7 @@ export default async function KlantPage({
 
         {tab === 'budget' && (
           <div className="space-y-12">
+            <KlantPrijzen organizationId={klant.organization.id} slug={slug} beheerder={user.role === 'admin'} />
             {retainerWallet ? (
               <RetainerWalletOverzicht wallet={retainerWallet} beheer open={alles === '1'} />
             ) : klant.wallets.map(({ wallet, balance }) => (

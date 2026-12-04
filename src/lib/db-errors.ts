@@ -78,6 +78,16 @@ export function describeDbError(error: unknown): string | null {
       return 'Een dienst moet een tarief boven nul hebben.'
     case 'service_cost_not_negative':
       return 'De kostprijs kan niet negatief zijn.'
+    case 'klant_niveau_jaar_geldig':
+      return 'Kies een geldig jaar voor het klantniveau.'
+    case 'klant_niveau_omzet_geldig':
+      return 'De omzet voor het klantniveau klopt niet: hij kan niet negatief zijn en het totaal niet lager dan het jaar.'
+    case 'klant_niveaus_org_jaar_idx':
+      return 'Voor deze klant staat het niveau van dat jaar al vast.'
+    case 'prijsafspraak_reden_niet_leeg':
+      return 'Schrijf erbij waarom deze prijsafspraak er is.'
+    case 'prijsafspraak_compleet':
+      return 'Een prijsafspraak is een korting tussen 0,01% en 100%, of een uurtarief boven nul.'
     case 'service_from_price_positive':
       return 'Een vanafprijs moet boven nul zijn, of leeg.'
     case 'services_code_idx':

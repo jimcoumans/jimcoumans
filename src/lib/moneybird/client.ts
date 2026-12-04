@@ -40,8 +40,13 @@ const factuurSchema = z.object({
   total_price_excl_tax: z.string(),
   total_price_incl_tax: z.string(),
   currency: z.string(),
-  details: z.array(z.object({ description: z.string().nullable() })).optional(),
+  details: z.array(z.object({
+    description: z.string().nullable(),
+    ledger_account_id: id.nullish(),
+    total_price_excl_tax_with_discount: z.string().nullish(),
+  })).optional(),
 })
+const grootboekSchema = z.object({ id, name: z.string() })
 
 export type MoneybirdFactuur = z.infer<typeof factuurSchema>
 export type MoneybirdReeks = z.infer<typeof recurringSchema>
@@ -104,6 +109,13 @@ export function moneybirdClient(signal = AbortSignal.timeout(9000)) {
       if (reeksId) filters.push(`recurring_sales_invoice_id:${id.parse(reeksId)}`)
       return paginas(factuurSchema, 'sales_invoices', filters.join(','))
     },
+    /** Alle facturen van de administratie in een periode, voor omzet per klant. */
+    facturenInPeriode: (van: string, tot: string) => {
+      const dag = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+      const periode = `${dag.parse(van).replaceAll('-', '')}..${dag.parse(tot).replaceAll('-', '')}`
+      return paginas(factuurSchema, 'sales_invoices', `state:all,period:${periode}`)
+    },
+    grootboeken: () => verzoek(z.array(grootboekSchema), 'ledger_accounts.json'),
     reeksen: (contactId: string, actief: boolean) =>
       paginas(recurringSchema, 'recurring_sales_invoices', `state:${actief ? 'active' : 'inactive'},contact_id:${moneybirdContactId(contactId)}`),
     reeks: (reeksId: string) =>

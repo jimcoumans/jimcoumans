@@ -14,6 +14,9 @@ import { nieuweDienst, wijzigDienst, wisselDienstActief } from '../service-actio
 import { formatEuro } from '@/lib/money'
 import { unitLabels } from '@/lib/quantity'
 import { Menu } from '@/components/Menu'
+import { niveauTelling } from '@/lib/klantniveau-db'
+import { NIVEAUS } from '@/lib/klantniveau'
+import { berekenNiveausActie } from '../klantniveau-actions'
 
 /** De dienstencatalogus: wat we leveren en wat het kost. */
 export default async function DienstenPage() {
@@ -21,7 +24,12 @@ export default async function DienstenPage() {
   if (!user) redirect('/login')
   if (user.role !== 'staff' && user.role !== 'admin') redirect('/')
 
-  const diensten = await listServices()
+  const jaar = new Date().getFullYear()
+  const [diensten, ditJaar, volgendJaar] = await Promise.all([
+    listServices(),
+    niveauTelling(jaar),
+    niveauTelling(jaar + 1),
+  ])
   const actief = diensten.filter((d) => d.active)
   const inactief = diensten.filter((d) => !d.active)
 
@@ -122,6 +130,41 @@ export default async function DienstenPage() {
           hier is het tarief van nu; bestaande boekingen houden het tarief van hun eigen
           moment.
         </p>
+
+        <section className="mb-8">
+          <h2 className="mb-2 px-1 text-[17px]">Klantniveaus</h2>
+          <div className="divide-y divide-gray-150 rounded-xl bg-white shadow-sm">
+            {[
+              { j: jaar, t: ditJaar },
+              { j: jaar + 1, t: volgendJaar },
+            ].map(({ j, t }) => (
+              <div key={j} className="flex flex-wrap items-center justify-between gap-3 px-6 py-4">
+                <div>
+                  <p className="text-[15px]">{j}, op de omzet van {j - 1}</p>
+                  <p className="mt-0.5 text-[13px] text-gray-600">
+                    {t.berekendOp
+                      ? NIVEAUS.map((n) => `${n.naam} ${t.perNiveau[n.niveau]}`).join(' · ')
+                      : 'Nog niet berekend.'}
+                  </p>
+                </div>
+                {user.role === 'admin' && (
+                  <ActionForm
+                    action={berekenNiveausActie}
+                    submitLabel={t.berekendOp ? 'Opnieuw berekenen' : `Niveaus ${j} berekenen`}
+                    resetOnSuccess={false}
+                    className=""
+                  >
+                    <input type="hidden" name="jaar" value={j} />
+                  </ActionForm>
+                )}
+              </div>
+            ))}
+          </div>
+          <p className="mt-2 px-1 text-[13px] text-gray-600">
+            Uit Moneybird: alle verstuurde facturen, zonder advertentiebudget en oninbare facturen.
+            Opnieuw berekenen kan, bijvoorbeeld als er in januari nog een factuur over het oude jaar bijkomt.
+          </p>
+        </section>
 
         <div>
           <div className="space-y-8">

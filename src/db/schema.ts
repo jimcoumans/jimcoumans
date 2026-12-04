@@ -449,6 +449,11 @@ export const organizations = pgTable(
     walletClickupListId: text('wallet_clickup_list_id'),
     moneybirdRetainerFactuurIds: text('moneybird_retainer_factuur_ids').array().notNull().default(sql`ARRAY[]::text[]`),
     verzendmethode: verzendmethodeEnum('verzendmethode'),
+    /**
+     * Betaalt via automatische incasso (SEPA). Levert 1% extra korting op het
+     * klantniveau op. Na een storno zet het team dit uit.
+     */
+    automatischeIncasso: boolean('automatische_incasso').notNull().default(false),
     /** Projectnummer zoals dat in Moneybird als extra veld staat. */
     projectNumber: text('project_number'),
 
@@ -5625,3 +5630,77 @@ export const websiteMeldingen = pgTable(
 
 export type WebsiteMeldingSoort = typeof websiteMeldingSoorten.$inferSelect
 export type WebsiteMelding = typeof websiteMeldingen.$inferSelect
+
+/* ------------------------- Klantniveau en prijzen ------------------------ */
+
+/** Het klantniveau, naar het voorbeeld van print.com. Zie src/lib/klantniveau.ts. */
+export const klantNiveauEnum = pgEnum('klant_niveau', ['black_label', 'brons', 'zilver', 'goud', 'blue'])
+
+/**
+ * Het klantniveau per kalenderjaar, eenmaal berekend en dan vast. Het niveau
+ * voor 2027 komt uit de omzet van 2026; zo weet een klant het hele jaar waar
+ * hij staat en verschuift er niets halverwege. Blue hangt aan de omzet over
+ * alle jaren samen en blijft daarna.
+ */
+export const klantNiveaus = pgTable(
+  'klant_niveaus',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    /** Het jaar waarin het niveau geldt. */
+    jaar: integer('jaar').notNull(),
+    niveau: klantNiveauEnum('niveau').notNull(),
+    /** Gefactureerde omzet in het jaar ervoor, zonder doorbelast advertentiebudget, in centen. */
+    basisOmzetCents: bigint('basis_omzet_cents', { mode: 'number' }).notNull(),
+    /** Omzet over alle jaren tot en met het jaar ervoor, in centen. */
+    totaalOmzetCents: bigint('totaal_omzet_cents', { mode: 'number' }).notNull(),
+    berekendOp: timestamp('berekend_op', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('klant_niveaus_org_jaar_idx').on(t.organizationId, t.jaar),
+    check('klant_niveau_jaar_geldig', sql`${t.jaar} BETWEEN 2018 AND 2100`),
+    check('klant_niveau_omzet_geldig', sql`${t.basisOmzetCents} >= 0 AND ${t.totaalOmzetCents} >= ${t.basisOmzetCents}`),
+  ],
+)
+
+export type KlantNiveauRij = typeof klantNiveaus.$inferSelect
+
+export const prijsafspraakSoortEnum = pgEnum('prijsafspraak_soort', ['vaste_korting', 'vast_uurtarief'])
+
+/**
+ * Een handmatige prijsafspraak met een klant. Gaat boven de korting van het
+ * klantniveau (en de incassokorting): wie een eigen afspraak heeft, krijgt
+ * die en niets erbovenop. Eén afspraak per klant; een reden is verplicht,
+ * zodat over een jaar nog te zien is waarom.
+ */
+export const prijsafspraken = pgTable(
+  'prijsafspraken',
+  {
+    organizationId: uuid('organization_id')
+      .primaryKey()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    soort: prijsafspraakSoortEnum('soort').notNull(),
+    /** Bij vaste korting: het percentage in honderdsten, dus 750 is 7,5%. */
+    kortingHonderdsten: integer('korting_honderdsten'),
+    /** Bij vast uurtarief: het tarief per uur in centen. */
+    uurtariefCents: integer('uurtarief_cents'),
+    reden: text('reden').notNull(),
+    /** Tot en met deze dag. Leeg: tot we hem intrekken. */
+    geldigTot: date('geldig_tot', { mode: 'string' }),
+    updatedByUserId: uuid('updated_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('prijsafspraak_reden_niet_leeg', sql`length(trim(${t.reden})) > 0`),
+    check(
+      'prijsafspraak_compleet',
+      sql`(${t.soort} = 'vaste_korting' AND ${t.kortingHonderdsten} BETWEEN 1 AND 10000 AND ${t.uurtariefCents} IS NULL)
+        OR (${t.soort} = 'vast_uurtarief' AND ${t.uurtariefCents} > 0 AND ${t.kortingHonderdsten} IS NULL)`,
+    ),
+  ],
+)
+
+export type Prijsafspraak = typeof prijsafspraken.$inferSelect

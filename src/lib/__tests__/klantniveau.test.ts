@@ -1,0 +1,94 @@
+/**
+ * De regels van het klantniveau, zonder database: drempels, korting, incasso,
+ * prijsafspraken die voorgaan, en omzet zonder advertentiebudget.
+ */
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { kortingVoor, niveauVoor, prijsVoorKlant, volgendNiveau, type Afspraak } from '../klantniveau'
+import { omzetPerContact, uitgeslotenGrootboeken } from '../moneybird/omzet'
+import type { MoneybirdFactuur } from '../moneybird/client'
+
+const euro = (e: number) => e * 100
+
+test('drempels: precies op de grens hoort bij het hogere niveau', () => {
+  assert.equal(niveauVoor(euro(9_999), euro(9_999)), 'black_label')
+  assert.equal(niveauVoor(euro(10_000), euro(10_000)), 'brons')
+  assert.equal(niveauVoor(euro(24_999), euro(50_000)), 'brons')
+  assert.equal(niveauVoor(euro(25_000), euro(25_000)), 'zilver')
+  assert.equal(niveauVoor(euro(75_000), euro(75_000)), 'goud')
+  assert.equal(niveauVoor(euro(140_000), euro(999_999)), 'goud')
+})
+
+test('Blue gaat op het totaal over alle jaren, ook in een rustig jaar', () => {
+  assert.equal(niveauVoor(euro(1_000_000), euro(1_000_000)), 'blue')
+  assert.equal(niveauVoor(0, euro(1_200_000)), 'blue')
+})
+
+test('volgend niveau: wat er nog nodig is', () => {
+  assert.deepEqual(volgendNiveau(euro(8_000), euro(8_000)), { niveau: 'brons', nogCents: euro(2_000) })
+  assert.deepEqual(volgendNiveau(euro(60_000), euro(300_000)), { niveau: 'goud', nogCents: euro(15_000) })
+  assert.deepEqual(volgendNiveau(euro(80_000), euro(300_000)), { niveau: 'blue', nogCents: euro(700_000) })
+  assert.equal(volgendNiveau(0, euro(1_000_000)), null)
+})
+
+const dag = '2027-03-01'
+
+test('korting per niveau, plus 1% voor automatische incasso', () => {
+  const k = (niveau: Parameters<typeof kortingVoor>[0]['niveau'], incasso = false) =>
+    kortingVoor({ niveau, incasso, afspraak: null, dag }).kortingHonderdsten
+  assert.deepEqual([k('black_label'), k('brons'), k('zilver'), k('goud'), k('blue')], [0, 200, 500, 800, 1400])
+  assert.deepEqual([k('black_label', true), k('goud', true), k('blue', true)], [100, 900, 1500])
+})
+
+test('een vaste korting gaat boven niveau en incasso', () => {
+  const afspraak: Afspraak = { soort: 'vaste_korting', kortingHonderdsten: 500, reden: 'Raamcontract', geldigTot: null }
+  const k = kortingVoor({ niveau: 'goud', incasso: true, afspraak, dag })
+  assert.equal(k.bron, 'afspraak')
+  assert.equal(k.kortingHonderdsten, 500)
+  assert.match(k.uitleg, /5%/)
+})
+
+test('een verlopen afspraak telt niet meer: dan weer het niveau', () => {
+  const afspraak: Afspraak = { soort: 'vaste_korting', kortingHonderdsten: 1000, reden: 'Actie', geldigTot: '2027-02-28' }
+  const k = kortingVoor({ niveau: 'zilver', incasso: false, afspraak, dag })
+  assert.equal(k.bron, 'niveau')
+  assert.equal(k.kortingHonderdsten, 500)
+  // Op de laatste dag geldt hij nog.
+  assert.equal(kortingVoor({ niveau: 'zilver', incasso: false, afspraak, dag: '2027-02-28' }).bron, 'afspraak')
+})
+
+test('prijs: korting alleen op eigen werk, afgerond op centen', () => {
+  const zilver = kortingVoor({ niveau: 'zilver', incasso: true, afspraak: null, dag }) // 6%
+  assert.equal(prijsVoorKlant({ unitPriceCents: 50_000, unit: 'month', statusDiscount: true }, zilver), 47_000)
+  assert.equal(prijsVoorKlant({ unitPriceCents: 34_800, unit: 'piece', statusDiscount: false }, zilver), 34_800)
+  assert.equal(prijsVoorKlant({ unitPriceCents: 999, unit: 'piece', statusDiscount: true }, zilver), 939)
+})
+
+test('vast uurtarief: geldt voor uurwerk, de rest tegen lijstprijs', () => {
+  const afspraak: Afspraak = { soort: 'vast_uurtarief', uurtariefCents: 8_500, reden: 'Vast uurtarief sinds 2024', geldigTot: null }
+  const k = kortingVoor({ niveau: 'goud', incasso: true, afspraak, dag })
+  assert.equal(prijsVoorKlant({ unitPriceCents: 11_000, unit: 'hour', statusDiscount: true }, k), 8_500)
+  assert.equal(prijsVoorKlant({ unitPriceCents: 50_000, unit: 'month', statusDiscount: true }, k), 50_000)
+})
+
+const factuur = (o: Partial<MoneybirdFactuur>): MoneybirdFactuur => ({
+  id: '1', contact_id: '10', invoice_id: '2026-001', state: 'paid', sent_at: '2026-01-05', paid_at: '2026-01-20',
+  invoice_date: '2026-01-05', total_price_excl_tax: '0.0', total_price_incl_tax: '0.0', currency: 'EUR', ...o,
+})
+
+test('omzet: zonder advertentiebudget, concepten en oninbare facturen; creditfacturen tellen af', () => {
+  const adspend = uitgeslotenGrootboeken([{ id: '455', name: 'Adspend' }, { id: '210', name: 'Omzet marketing' }])
+  assert.deepEqual([...adspend], ['455'])
+  const omzet = omzetPerContact([
+    factuur({ details: [
+      { description: 'Beheer', ledger_account_id: '210', total_price_excl_tax_with_discount: '1000.0' },
+      { description: 'Mediabudget', ledger_account_id: '455', total_price_excl_tax_with_discount: '5000.0' },
+    ] }),
+    factuur({ id: '2', state: 'draft', sent_at: null, paid_at: null, total_price_excl_tax: '999.0' }),
+    factuur({ id: '3', state: 'uncollectible', total_price_excl_tax: '400.0' }),
+    factuur({ id: '4', total_price_excl_tax: '-250.0' }),
+    factuur({ id: '5', contact_id: '11', total_price_excl_tax: '300.0' }),
+  ], adspend)
+  assert.equal(omzet.get('10'), 75_000)
+  assert.equal(omzet.get('11'), 30_000)
+})
