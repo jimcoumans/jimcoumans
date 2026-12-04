@@ -2,11 +2,12 @@ import { pasKleur, type Niveau } from '@/lib/klantniveau'
 
 /**
  * Een piepklein pasje in de kleur van het klantniveau, voor lijsten. Dezelfde
- * doeken als de grote pas; de naam staat ernaast voor wie de kleur niet ziet.
+ * doeken als de grote pas. Alleen het pasje: de naam staat in de tooltip en
+ * is er voor schermlezers, zodat de lijst rustig blijft.
  */
 export function NiveauPasje({ niveau, naam, titel }: { niveau: Niveau; naam: string; titel?: string }) {
   return (
-    <span className="inline-flex items-center gap-1.5 text-xs text-gray-600" title={titel ?? naam}>
+    <span className="inline-flex items-center" title={titel ?? naam}>
       <span
         aria-hidden
         data-kleur={pasKleur(niveau)}
@@ -14,7 +15,7 @@ export function NiveauPasje({ niveau, naam, titel }: { niveau: Niveau; naam: str
       >
         <span className="jr-pas-verloop absolute inset-0" />
       </span>
-      {naam}
+      <span className="sr-only">{naam}</span>
     </span>
   )
 }
