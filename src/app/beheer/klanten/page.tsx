@@ -14,7 +14,8 @@ import { PaginaKop } from '@/components/PaginaKop'
 import { Avatar } from '@/components/Avatar'
 import { ActionForm, Field, Select } from '@/components/ActionForm'
 import { nieuweKlant } from '../actions'
-import { formatCents, formatEuro } from '@/lib/money'
+import { formatCents, formatEuro, formatSaldo } from '@/lib/money'
+import { formatRelative } from '@/lib/dates'
 import { FilterBalk, Zoekveld } from '@/components/FilterBalk'
 import { getMaandbudgetPerKlant } from '@/lib/billing'
 import { getHuidigeStappen } from '@/lib/klantreis'
@@ -65,8 +66,17 @@ export default async function BeheerPage({
   const maandbudget = await metGeheugen('klanten:maandbudget', getMaandbudgetPerKlant)
   // Niet onthouden: wie net een mijlpaal afvinkt, wil de nieuwe stap meteen zien.
   const stappen = await getHuidigeStappen(alle.map((k) => k.organization.id))
-  const totaal = klanten.reduce((acc, k) => acc + k.totalBalanceCents, 0)
-  const negatief = klanten.filter((k) => k.totalBalanceCents < 0)
+  // Het actuele budget, zoals rechtsboven op de klantpagina. Bij een
+  // retainerklant komt dat uit Moneybird en ClickUp; dat is per klant te traag
+  // om hier live te rekenen, dus geldt de laatste berekening (de klantpagina
+  // en de nachtrun werken die bij). Nog nooit berekend: null.
+  const budget = (k: (typeof alle)[number]): number | null => {
+    const o = k.organization
+    if (o.walletClickupListId && o.walletFacturenVanaf) return o.retainerSaldoCents
+    return k.totalBalanceCents
+  }
+  const totaal = klanten.reduce((acc, k) => acc + (budget(k) ?? 0), 0)
+  const negatief = klanten.filter((k) => (budget(k) ?? 0) < 0)
 
   return (
     <AppShell user={user} actief="klanten">
@@ -240,13 +250,18 @@ export default async function BeheerPage({
                             ? `${formatEuro(maandbudget.get(k.organization.id) ?? 0)} per maand`
                             : 'Geen abonnement'}
                         </p>
-                        <p
-                          className={`text-[15px] font-semibold ${
-                            k.totalBalanceCents > 0 ? 'text-[#1D7D3F]' : k.totalBalanceCents < 0 ? 'text-[#C02A22]' : 'text-jr-text'
-                          }`}
-                        >
-                          {formatCents(k.totalBalanceCents)}
-                        </p>
+                        {(() => {
+                          const b = budget(k)
+                          if (b === null) return <p className="text-[15px] text-gray-600" title="Nog niet berekend. Open de klantpagina of wacht op de nachtrun.">—</p>
+                          return (
+                            <p
+                              className={`text-[15px] font-semibold ${b > 0 ? 'text-[#1D7D3F]' : b < 0 ? 'text-[#C02A22]' : 'text-jr-text'}`}
+                              title={k.organization.retainerSaldoOp && k.organization.walletClickupListId ? `Berekend ${formatRelative(k.organization.retainerSaldoOp)}` : undefined}
+                            >
+                              {formatSaldo(b)}
+                            </p>
+                          )
+                        })()}
                       </div>
                     </a>
                   </li>
