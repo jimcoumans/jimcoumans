@@ -188,3 +188,40 @@ test('klantnummers: verschil met Moneybird zien en overnemen', { skip: zonderDb 
   assert.equal((await kd.klantnummerVerschillen()).some((x) => x.id === org!.id), false)
   await assert.rejects(kd.neemKlantnummerOver(org!.id), /al gelijk/)
 })
+
+test('na koppelen telt de omzet meteen, zonder advertentiebudget; na ontkoppelen weer nul', { skip: zonderDb && 'geen DATABASE_URL' }, async (tc) => {
+  omgeving(tc, moneybird)
+  const { db, schema, eq } = await modules()
+  const kn = await import('../klantniveau-db')
+  const contact = `6${t}9`
+  contactIds.push(contact)
+  const [org] = await db.insert(schema.organizations).values({ slug: `omzet-${t}`, name: 'Omzet Meteen', moneybirdContactId: contact }).returning()
+  orgIds.push(org!.id)
+  await db.insert(schema.moneybirdKoppelingen).values({ moneybirdContactId: contact, factuurnaam: 'Omzet Meteen BV', organizationId: org!.id, wijze: 'handmatig', gekoppeldOp: new Date() })
+  const factuur = (id: string, datum: string, regels: [string, string][]) => ({
+    id, contact_id: contact, invoice_id: id, state: 'paid', sent_at: `${datum}T10:00:00Z`, paid_at: null, invoice_date: datum,
+    total_price_excl_tax: '0', total_price_incl_tax: '0', currency: 'EUR',
+    details: regels.map(([grootboek, bedrag]) => ({ description: 'x', ledger_account_id: grootboek, total_price_excl_tax_with_discount: bedrag })),
+  })
+  tc.mock.method(globalThis, 'fetch', async (url: string) => {
+    const pad = new URL(url).pathname.replace('/api/v2/123/', '')
+    if (pad === 'ledger_accounts.json') return Response.json([{ id: '1', name: 'Adspend' }, { id: '2', name: 'Omzet' }])
+    if (pad === 'sales_invoices.json') {
+      return Response.json([
+        factuur('81', '2031-02-01', [['2', '8000.0'], ['1', '5000.0']]),
+        factuur('82', '2031-05-01', [['2', '4000.0']]),
+        factuur('83', '2030-12-01', [['2', '9999.0']]),
+      ])
+    }
+    throw new Error(`onverwacht verzoek: ${pad}`)
+  })
+  const omzet = async () => (await db.select().from(schema.klantOmzet).where(eq(schema.klantOmzet.organizationId, org!.id)))[0]?.omzetCents
+  await kn.werkOmzetBijVoorBedrijf(org!.id, new Date('2031-06-01T12:00:00Z'))
+  assert.equal(await omzet(), 1_200_000, 'eigen werk van 2031: 8.000 + 4.000, zonder adspend en zonder 2030')
+
+  await db.update(schema.organizations).set({ moneybirdContactId: null }).where(eq(schema.organizations.id, org!.id))
+  await db.update(schema.moneybirdKoppelingen).set({ organizationId: null }).where(eq(schema.moneybirdKoppelingen.moneybirdContactId, contact))
+  await kn.werkOmzetBijVoorBedrijf(org!.id, new Date('2031-06-01T12:00:00Z'))
+  assert.equal(await omzet(), 0)
+  await db.delete(schema.klantOmzet).where(eq(schema.klantOmzet.organizationId, org!.id))
+})

@@ -153,6 +153,26 @@ export async function werkOmzetBij(jaar: number, bron: Bron | null = null): Prom
   return bedrijven.length
 }
 
+/**
+ * De omzet van dit jaar voor één bedrijf, meteen na koppelen of ontkoppelen.
+ * Anders blijft een net gekoppeld bedrijf tot de nachtrun op nul staan, en
+ * dus op Black Label. Vraagt alleen de facturen van zijn eigen contacten op.
+ */
+export async function werkOmzetBijVoorBedrijf(organizationId: string, nu = new Date()): Promise<void> {
+  const jaar = Number(datumInNederland(nu).slice(0, 4))
+  const contactIds = (await gekoppeldeBedrijven()).find((b) => b.id === organizationId)?.contactIds ?? []
+  let omzetCents = 0
+  if (contactIds.length > 0) {
+    const client = moneybirdClient(AbortSignal.timeout(20_000))
+    const [grootboeken, ...perContact] = await Promise.all([client.grootboeken(), ...contactIds.map((c) => client.facturen(c))])
+    const facturen = perContact.flat().filter((f) => (f.invoice_date ?? '').startsWith(String(jaar)))
+    const omzet = omzetPerContact(facturen, uitgesloten({ facturen, grootboeken }))
+    omzetCents = Math.max(0, contactIds.reduce((som, c) => som + (omzet.get(c) ?? 0), 0))
+  }
+  await db.insert(klantOmzet).values({ organizationId, jaar, omzetCents })
+    .onConflictDoUpdate({ target: [klantOmzet.organizationId, klantOmzet.jaar], set: { omzetCents, bijgewerktOp: new Date() } })
+}
+
 /** Voor welke jaren de omzet al is opgehaald, en wanneer. */
 export async function opgehaaldeJaren(): Promise<Map<number, Date>> {
   const rijen = await db

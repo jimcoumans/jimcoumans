@@ -303,6 +303,17 @@ export async function naKoppelen(contactId: string, organizationId: string, cont
   } catch (error) {
     console.error('[moneybird-koppelen] gegevens overnemen mislukt', error instanceof Error ? error.name : '')
   }
+  await telOmzet(organizationId)
+}
+
+/** De omzet van dit jaar meteen opnieuw tellen, voor het klantniveau. Lukt het niet, dan doet de nachtrun het. */
+async function telOmzet(organizationId: string) {
+  try {
+    const { werkOmzetBijVoorBedrijf } = await import('../klantniveau-db')
+    await werkOmzetBijVoorBedrijf(organizationId)
+  } catch (error) {
+    console.error('[moneybird-koppelen] omzet tellen mislukt', error instanceof Error ? error.name : '')
+  }
 }
 
 /* ------------------------- Vanzelf, via de webhook ------------------------- */
@@ -432,6 +443,8 @@ export async function ontkoppel(contactId: string): Promise<void> {
       await tx.update(organizations).set({ moneybirdContactId: ander?.id ?? null }).where(eq(organizations.id, orgId))
     }
   })
+  // De omzet van dit contact telt niet meer mee.
+  await telOmzet(orgId)
 }
 
 /**
@@ -525,5 +538,6 @@ export async function werkBedrijfBij(organizationId: string): Promise<void> {
     if (op) await db.update(moneybirdKoppelingen).set({ eersteFactuurOp: op }).where(eq(moneybirdKoppelingen.moneybirdContactId, k.moneybirdContactId))
   }
   await neemGegevensOver(organizationId, org?.hoofd ? await moneybirdClient().contact(org.hoofd) : null)
+  await telOmzet(organizationId)
 }
 
