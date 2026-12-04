@@ -449,6 +449,11 @@ export const organizations = pgTable(
     walletClickupListId: text('wallet_clickup_list_id'),
     moneybirdRetainerFactuurIds: text('moneybird_retainer_factuur_ids').array().notNull().default(sql`ARRAY[]::text[]`),
     verzendmethode: verzendmethodeEnum('verzendmethode'),
+    /**
+     * Betaalt via automatische incasso (SEPA). Levert 1% extra korting op het
+     * klantniveau op. Na een storno zet het team dit uit.
+     */
+    automatischeIncasso: boolean('automatische_incasso').notNull().default(false),
     /** Projectnummer zoals dat in Moneybird als extra veld staat. */
     projectNumber: text('project_number'),
 
@@ -526,9 +531,17 @@ export const organizations = pgTable(
      * met wat er niet mee kon. Zo raakt er bij samenvoegen niets kwijt.
      */
     samengevoegdIn: uuid('samengevoegd_in').references((): AnyPgColumn => organizations.id, { onDelete: 'set null' }),
+    /**
+     * Voor het klantniveau één groep met een ander bedrijf, het hoofd van de
+     * groep (zoals een hotel en een restaurant van dezelfde eigenaar). De
+     * omzet telt samen en alle bedrijven in de groep krijgen hetzelfde niveau.
+     */
+    niveauGroep: uuid('niveau_groep').references((): AnyPgColumn => organizations.id, { onDelete: 'set null' }),
   },
   (t) => [
     check('organization_niet_in_zichzelf', sql`${t.samengevoegdIn} IS NULL OR ${t.samengevoegdIn} <> ${t.id}`),
+    check('organization_groep_niet_zichzelf', sql`${t.niveauGroep} IS NULL OR ${t.niveauGroep} <> ${t.id}`),
+    index('organizations_niveau_groep_idx').on(t.niveauGroep),
     uniqueIndex('organizations_slug_idx').on(t.slug),
     uniqueIndex('organizations_clickup_idx').on(t.clickupCompanyId),
     index('organizations_status_idx').on(t.status),
@@ -1388,6 +1401,22 @@ export const services = pgTable(
     estimatedMinutes: integer('estimated_minutes'),
     /** Interne notities, bijv. wat er wel en niet bij hoort. */
     notes: text('notes'),
+    /**
+     * Telt mee voor het klantniveau (Brons, Zilver, Goud, Blue). Alles wat
+     * aan James Robinson betaald wordt telt mee, behalve doorbelast
+     * advertentiebudget.
+     */
+    countsTowardStatus: boolean('counts_toward_status').notNull().default(true),
+    /**
+     * Krijgt de procentuele korting van het klantniveau. Alleen eigen werk;
+     * licenties, drukwerk en hosting krijgen vaste extra's in plaats van een
+     * percentage.
+     */
+    statusDiscount: boolean('status_discount').notNull().default(true),
+    /** De vanafprijs die iemand zonder login ziet, in centen. Leeg = niet tonen. */
+    fromPriceCents: integer('from_price_cents'),
+    /** Het grootboek in Moneybird waarop deze dienst gefactureerd wordt. */
+    moneybirdLedgerId: text('moneybird_ledger_id'),
     active: boolean('active').notNull().default(true),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -1401,6 +1430,10 @@ export const services = pgTable(
     check(
       'service_cost_not_negative',
       sql`${t.costPriceCents} IS NULL OR ${t.costPriceCents} >= 0`,
+    ),
+    check(
+      'service_from_price_positive',
+      sql`${t.fromPriceCents} IS NULL OR ${t.fromPriceCents} > 0`,
     ),
   ],
 )
@@ -5605,3 +5638,132 @@ export const websiteMeldingen = pgTable(
 
 export type WebsiteMeldingSoort = typeof websiteMeldingSoorten.$inferSelect
 export type WebsiteMelding = typeof websiteMeldingen.$inferSelect
+
+/* ------------------------- Klantniveau en prijzen ------------------------ */
+
+/** Het klantniveau, naar het voorbeeld van print.com. Zie src/lib/klantniveau.ts. */
+export const klantNiveauEnum = pgEnum('klant_niveau', ['black_label', 'brons', 'zilver', 'goud', 'blue'])
+
+/**
+ * Het klantniveau per kalenderjaar, eenmaal berekend en dan vast. Het niveau
+ * voor 2027 komt uit de omzet van 2026; zo weet een klant het hele jaar waar
+ * hij staat en verschuift er niets halverwege. Blue hangt aan de omzet over
+ * alle jaren samen en blijft daarna.
+ */
+export const klantNiveaus = pgTable(
+  'klant_niveaus',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    /** Het jaar waarin het niveau geldt. */
+    jaar: integer('jaar').notNull(),
+    niveau: klantNiveauEnum('niveau').notNull(),
+    /** Gefactureerde omzet in het jaar ervoor, zonder doorbelast advertentiebudget, in centen. */
+    basisOmzetCents: bigint('basis_omzet_cents', { mode: 'number' }).notNull(),
+    /** Omzet over alle jaren tot en met het jaar ervoor, in centen. */
+    totaalOmzetCents: bigint('totaal_omzet_cents', { mode: 'number' }).notNull(),
+    berekendOp: timestamp('berekend_op', { withTimezone: true }).notNull().defaultNow(),
+    /**
+     * Met de hand gezet door het team. De berekening in de nacht van 1 januari
+     * en "opnieuw berekenen" laten zo'n niveau staan.
+     */
+    handmatig: boolean('handmatig').notNull().default(false),
+    /** Waarom het niveau met de hand is gezet. */
+    reden: text('reden'),
+  },
+  (t) => [
+    check('klant_niveau_handmatig_reden', sql`NOT ${t.handmatig} OR length(trim(coalesce(${t.reden}, ''))) > 0`),
+    uniqueIndex('klant_niveaus_org_jaar_idx').on(t.organizationId, t.jaar),
+    check('klant_niveau_jaar_geldig', sql`${t.jaar} BETWEEN 2018 AND 2100`),
+    check('klant_niveau_omzet_geldig', sql`${t.basisOmzetCents} >= 0 AND ${t.totaalOmzetCents} >= ${t.basisOmzetCents}`),
+  ],
+)
+
+export type KlantNiveauRij = typeof klantNiveaus.$inferSelect
+
+export const prijsafspraakSoortEnum = pgEnum('prijsafspraak_soort', ['vaste_korting', 'vast_uurtarief'])
+
+/**
+ * Een handmatige prijsafspraak met een klant. Gaat boven de korting van het
+ * klantniveau (en de incassokorting): wie een eigen afspraak heeft, krijgt
+ * die en niets erbovenop. Eén afspraak per klant; een reden is verplicht,
+ * zodat over een jaar nog te zien is waarom.
+ */
+export const prijsafspraken = pgTable(
+  'prijsafspraken',
+  {
+    organizationId: uuid('organization_id')
+      .primaryKey()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    soort: prijsafspraakSoortEnum('soort').notNull(),
+    /** Bij vaste korting: het percentage in honderdsten, dus 750 is 7,5%. */
+    kortingHonderdsten: integer('korting_honderdsten'),
+    /** Bij vast uurtarief: het tarief per uur in centen. */
+    uurtariefCents: integer('uurtarief_cents'),
+    reden: text('reden').notNull(),
+    /** Tot en met deze dag. Leeg: tot we hem intrekken. */
+    geldigTot: date('geldig_tot', { mode: 'string' }),
+    updatedByUserId: uuid('updated_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('prijsafspraak_reden_niet_leeg', sql`length(trim(${t.reden})) > 0`),
+    check(
+      'prijsafspraak_compleet',
+      sql`(${t.soort} = 'vaste_korting' AND ${t.kortingHonderdsten} BETWEEN 1 AND 10000 AND ${t.uurtariefCents} IS NULL)
+        OR (${t.soort} = 'vast_uurtarief' AND ${t.uurtariefCents} > 0 AND ${t.kortingHonderdsten} IS NULL)`,
+    ),
+  ],
+)
+
+export type Prijsafspraak = typeof prijsafspraken.$inferSelect
+
+/**
+ * De niveaus zelf, aan te passen in Beheer → Klantniveaus: naam, drempel,
+ * korting en de voordelen die de klant op zijn niveaupagina ziet. De
+ * standaard staat in src/lib/klantniveau.ts (NIVEAUS); de migratie zet die
+ * hier neer.
+ */
+export const klantNiveauInstellingen = pgTable(
+  'klant_niveau_instellingen',
+  {
+    niveau: klantNiveauEnum('niveau').primaryKey(),
+    naam: text('naam').notNull(),
+    /** Vanaf deze jaaromzet in centen. Bij Blue: vanaf deze omzet over alle jaren. */
+    vanafCents: bigint('vanaf_cents', { mode: 'number' }).notNull(),
+    /** Korting op eigen werk in honderdsten van een procent (200 = 2%). */
+    kortingHonderdsten: integer('korting_honderdsten').notNull(),
+    /** Wat de klant op dit niveau extra krijgt, één voordeel per regel. */
+    voordelen: text('voordelen').array().notNull().default(sql`ARRAY[]::text[]`),
+    updatedByUserId: uuid('updated_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('klant_niveau_instelling_naam', sql`length(trim(${t.naam})) > 0`),
+    check('klant_niveau_instelling_vanaf', sql`${t.vanafCents} >= 0`),
+    check('klant_niveau_instelling_korting', sql`${t.kortingHonderdsten} BETWEEN 0 AND 10000`),
+  ],
+)
+
+/**
+ * De omzet van een klant in het lopende jaar, elke nacht bijgewerkt uit
+ * Moneybird. Voor de voortgangsbalk: hoe staat de klant er nu voor ten
+ * opzichte van het volgende niveau.
+ */
+export const klantOmzet = pgTable(
+  'klant_omzet',
+  {
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    jaar: integer('jaar').notNull(),
+    omzetCents: bigint('omzet_cents', { mode: 'number' }).notNull(),
+    bijgewerktOp: timestamp('bijgewerkt_op', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.organizationId, t.jaar] }),
+  ],
+)

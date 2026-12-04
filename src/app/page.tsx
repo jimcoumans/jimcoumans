@@ -9,6 +9,8 @@ import { TransactionList } from '@/components/TransactionList'
 import { formatCents } from '@/lib/money'
 import { leesIntelligence } from '@/lib/marketing/intelligence'
 import { IntelligenceStart } from '@/components/IntelligenceStart'
+import { klantPrijzen } from '@/lib/klantniveau-db'
+import { niveauInfo, pasKleur, programmaGestart } from '@/lib/klantniveau'
 
 /**
  * Netlify kapt een functie standaard na tien seconden af. Deze pagina haalt
@@ -27,11 +29,20 @@ export default async function HomePage() {
   if (portaal.status === 'team') redirect('/beheer')
   const { user, organizationId, organisatieNaam, meekijken } = portaal
 
-  const retainerWallet = await leesPortaalRetainerWallet(organizationId)
+  const [retainerWallet, prijzen] = await Promise.all([
+    leesPortaalRetainerWallet(organizationId),
+    // De pas krijgt de kleur van het klantniveau, vanaf 1 januari 2027. Lukt dat niet, dan gewoon blauw.
+    programmaGestart() ? klantPrijzen(organizationId).catch(() => null) : Promise.resolve(null),
+  ])
+  const pas = {
+    organisatie: organisatieNaam,
+    kleur: prijzen ? pasKleur(prijzen.niveau) : ('blue' as const),
+    niveau: prijzen ? niveauInfo(prijzen.niveau, prijzen.niveaus).naam : '',
+  }
   if (retainerWallet) {
     return (
       <AppShell user={user} actief="wallet" meekijken={meekijken}>
-        <RetainerWalletOverzicht wallet={retainerWallet} />
+        <RetainerWalletOverzicht wallet={retainerWallet} pas={pas} />
       </AppShell>
     )
   }
@@ -67,6 +78,7 @@ export default async function HomePage() {
                 wallet={wallet}
                 balance={balance}
                 toonWalletNaam={wallets.length > 1}
+                pas={pas}
               />
             ))}
           </div>
@@ -98,10 +110,12 @@ async function WalletBlok({
   wallet,
   balance,
   toonWalletNaam,
+  pas,
 }: {
   wallet: Awaited<ReturnType<typeof getOrganizationWallets>>[number]['wallet']
   balance: Awaited<ReturnType<typeof getOrganizationWallets>>[number]['balance']
   toonWalletNaam: boolean
+  pas: { organisatie: string; kleur: ReturnType<typeof pasKleur>; niveau: string }
 }) {
   const [entries, reversedIds] = await Promise.all([
     getWalletEntries(wallet.id, { limit: 15 }),
@@ -110,7 +124,7 @@ async function WalletBlok({
 
   return (
     <div className="space-y-4">
-      <BalanceCard wallet={wallet} balance={balance} />
+      <BalanceCard wallet={wallet} balance={balance} organisatie={pas.organisatie} kleur={pas.kleur} niveau={pas.niveau} />
 
       <div className="flex flex-wrap items-baseline justify-between gap-2 px-1">
         {/* Bij meerdere wallets moet meteen duidelijk zijn welke mutaties

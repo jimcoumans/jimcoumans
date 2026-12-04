@@ -11,6 +11,9 @@ import { zetResultaatInstellingen } from '@/app/beheer/performance-actions'
 import { startMeekijken } from '@/app/beheer/meekijken-actions'
 import { HOOFDDOEL_LABEL } from '@/lib/resultaten/laden'
 import { Paneel } from '@/components/Paneel'
+import { WalletKaart } from '@/components/WalletKaart'
+import { klantPrijzen } from '@/lib/klantniveau-db'
+import { niveauInfo, pasKleur } from '@/lib/klantniveau'
 import { Menu } from '@/components/Menu'
 import { Avatar } from '@/components/Avatar'
 import { boek, draaiTerug, nieuweWallet, nieuweGebruiker, wisselToegang } from '../../actions'
@@ -57,6 +60,7 @@ import { BookServiceForm } from '@/components/BookServiceForm'
 import { aantalMetEenheid } from '@/lib/quantity'
 import { formatCents, formatEuro, formatSignedCents } from '@/lib/money'
 import { MoneybirdFacturen } from '@/components/MoneybirdFacturen'
+import { KlantPrijzen } from '@/components/KlantPrijzen'
 import { RetainerWalletOverzicht } from '@/components/RetainerWalletOverzicht'
 import { UitklapLijst } from '@/components/UitklapLijst'
 import { ClickUpWalletLijstVeld } from '@/components/ClickUpWalletLijstVeld'
@@ -163,11 +167,15 @@ export default async function KlantPage({
     merkTelling(klant.organization.id),
     voorstellenVoorBedrijf(klant.organization.id),
   ])
-  const [dubbelen, dubbelContact, opgegaan] = await Promise.all([
+  const [dubbelen, dubbelContact, opgegaan, prijzen] = await Promise.all([
     klant.organization.samengevoegdIn ? Promise.resolve([]) : mogelijkeDubbelen(klant.organization.id),
     klant.organization.samengevoegdIn ? Promise.resolve([]) : dubbeleContacten(klant.organization.id),
     klant.organization.samengevoegdIn ? opgegaanIn(klant.organization.samengevoegdIn) : Promise.resolve(null),
+    // De pas rechtsboven krijgt de kleur van het klantniveau. Lukt dat niet, dan gewoon blauw.
+    klantPrijzen(klant.organization.id).catch(() => null),
   ])
+  // Voor 1 januari 2027 de voorlopige indeling voor 2027, daarna het niveau van nu.
+  const pasNiveau = prijzen ? (prijzen.gestart ? prijzen.niveau : prijzen.verwacht.niveau) : null
   const vandaag = new Date().toISOString().slice(0, 10)
   const vast = contacten.find((c) => c.isPrimary)
 
@@ -233,13 +241,19 @@ export default async function KlantPage({
             )}
           </p>
           </div>
-          {/* Het actuele budget, rechtsboven: groen, rood of zwart. */}
-          <div className="sm:text-right">
-            <p className="text-xs text-gray-600">Actueel budget</p>
-            <p className={`font-display tabular text-[32px] leading-tight font-bold tracking-tight ${saldoKleur(saldo ?? 0)}`}>
-              {saldo === null ? '—' : formatCents(saldo)}
-            </p>
-            <p className="text-xs text-gray-600">
+          {/* Het actuele budget, rechtsboven: als pas in de kleur van het klantniveau. */}
+          <div className="w-full max-w-[280px] sm:text-right">
+            <WalletKaart
+              organisatie={klant.organization.name}
+              walletNaam="Actueel budget"
+              saldo={saldo === null ? '—' : formatCents(saldo)}
+              negatief={(saldo ?? 0) < 0}
+              label="Actueel budget"
+              kleur={pasNiveau ? pasKleur(pasNiveau) : 'blue'}
+              niveau={prijzen && pasNiveau ? `${niveauInfo(pasNiveau, prijzen.niveaus).naam}${prijzen.gestart ? '' : ` ${prijzen.verwacht.jaar}`}` : undefined}
+              klein
+            />
+            <p className="mt-2 text-xs text-gray-600">
               {saldo === null
                 ? 'Tijdelijk niet beschikbaar'
                 : retainerWallet
@@ -382,6 +396,7 @@ export default async function KlantPage({
 
         {tab === 'budget' && (
           <div className="space-y-12">
+            <KlantPrijzen organizationId={klant.organization.id} slug={slug} beheerder={user.role === 'admin'} />
             {retainerWallet ? (
               <RetainerWalletOverzicht wallet={retainerWallet} beheer open={alles === '1'} />
             ) : klant.wallets.map(({ wallet, balance }) => (

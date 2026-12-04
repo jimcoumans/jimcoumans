@@ -3,6 +3,7 @@
 import { stopMeekijken } from '@/app/beheer/meekijken-actions'
 import { useState } from 'react'
 import type { SessionUser } from '@/lib/auth'
+import { programmaGestart } from '@/lib/klantniveau'
 
 /* -------------------------------------------------------------------------
    De omlijsting van het portaal: een vaste navigatiekolom links.
@@ -86,6 +87,12 @@ const icons = {
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
       <rect x="3" y="6" width="18" height="13" rx="3" />
       <path d="M3 10h18M16 14.5h2" />
+    </svg>
+  ),
+  /* Een ster: het klantniveau, zoals een spaarprogramma. */
+  niveau: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+      <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" strokeLinejoin="round" />
     </svg>
   ),
   activity: (
@@ -238,6 +245,7 @@ const TEAM_GROEPEN: NavGroep[] = [
     items: [
       { href: '/beheer/bedrijf', label: 'Bedrijfsgegevens', key: 'bedrijf', icon: icons.bedrijf },
       { href: '/beheer/diensten', label: 'Diensten', key: 'diensten', icon: icons.services },
+      { href: '/beheer/klantniveaus', label: 'Klantniveaus', key: 'klantniveaus', icon: icons.niveau },
       { href: '/beheer/portfolio', label: 'Portfolio', key: 'portfolio', icon: icons.portfolio },
       { href: '/beheer/financieel', label: 'Financieel', key: 'financieel', icon: icons.finance },
       /* Salarishuis alleen voor beheerders: daar staan salarissen. De pagina's
@@ -266,6 +274,7 @@ const TEAM_TABS: NavItem[] = [
 const CLIENT_NAV: NavItem[] = [
   { href: '/', label: 'Mijn wallet', key: 'wallet', icon: icons.wallet },
   { href: '/resultaten', label: 'Resultaten', key: 'resultaten', icon: icons.performance },
+  { href: '/niveau', label: 'Mijn niveau', key: 'niveau', icon: icons.niveau },
   { href: '/activiteit', label: 'Activiteit', key: 'activiteit', icon: icons.activity },
   { href: '/facturen', label: 'Facturen', key: 'facturen', icon: icons.quotes },
 ]
@@ -298,7 +307,9 @@ export function AppShell({
   const [open, setOpen] = useState(false)
   // Wie meekijkt, ziet het klantmenu: precies wat de klant ziet.
   const isTeam = (user.role === 'staff' || user.role === 'admin') && !meekijken
-  const klantNav = startLabel ? CLIENT_NAV.map((i) => (i.key === 'wallet' ? { ...i, label: startLabel } : i)) : CLIENT_NAV
+  // Mijn niveau verschijnt op 1 januari 2027, als het programma ingaat.
+  const klantMenu = programmaGestart() ? CLIENT_NAV : CLIENT_NAV.filter((i) => i.key !== 'niveau')
+  const klantNav = startLabel ? klantMenu.map((i) => (i.key === 'wallet' ? { ...i, label: startLabel } : i)) : klantMenu
   const groepen = TEAM_GROEPEN.map((g) => ({
     ...g,
     items: g.items.filter((i) => user.role === 'admin' || !ALLEEN_ADMIN.has(i.key)),

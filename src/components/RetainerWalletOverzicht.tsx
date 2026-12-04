@@ -2,13 +2,16 @@ import { formatDate } from '@/lib/dates'
 import { formatCents, formatSignedCents } from '@/lib/money'
 import type { RetainerWallet } from '@/lib/retainer-wallet/laden'
 import { UitklapLijst } from './UitklapLijst'
+import { WalletKaart, type PasKleur } from './WalletKaart'
 
-export function RetainerWalletOverzicht({ wallet, beheer = false, limiet, offset = 0, open }: {
+export function RetainerWalletOverzicht({ wallet, beheer = false, limiet, offset = 0, open, pas }: {
   wallet: RetainerWallet
   beheer?: boolean
   limiet?: number
   offset?: number
   open?: boolean
+  /** Voor de klant: het budget als pas in de kleur van het klantniveau. */
+  pas?: { organisatie: string; kleur: PasKleur; niveau: string }
 }) {
   if (!wallet.ok) {
     return (
@@ -40,6 +43,17 @@ export function RetainerWalletOverzicht({ wallet, beheer = false, limiet, offset
 
   return (
     <section className="space-y-5" aria-label="Retainerwallet">
+      {pas && (
+        <WalletKaart
+          organisatie={pas.organisatie}
+          walletNaam="Retainerwallet"
+          saldo={formatCents(wallet.saldoCents)}
+          label={wallet.saldoCents < 0 ? 'Openstaand bedrag' : 'Resterend budget'}
+          negatief={wallet.saldoCents < 0}
+          kleur={pas.kleur}
+          niveau={pas.niveau}
+        />
+      )}
       <dl className="grid gap-4 rounded-xl bg-white p-5 shadow-sm sm:grid-cols-3">
         <div>
           <dt className="text-sm text-gray-600">Actueel budget</dt>

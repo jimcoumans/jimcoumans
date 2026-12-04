@@ -149,3 +149,33 @@ button.border {
     animation-duration: 0.01ms !important;
   }
 }
+
+/* De wallet als pas (WalletKaart.tsx), in de stijl van het James Robinson-doek:
+   zilverblauw met zachte, donkere vormen en een fijne korrel. Alles in CSS. */
+.jr-pas-verloop {
+  /* Het echte James Robinson-doek, met de korrel er al in. */
+  background: #23364a url('/wallet/doek.jpg') center / cover no-repeat;
+  transform: scale(1.06);
+  animation: jr-pas 18s ease-in-out infinite alternate;
+}
+/* Per klantniveau hetzelfde doek in een andere kleur (zie public/wallet). */
+/* Blauw in de tinten van de huisstijl (#003967 tot #E2EBF3). */
+.jr-pas[data-kleur='blue'] .jr-pas-verloop { background-image: url('/wallet/doek-blue.jpg'); background-color: #0857c3; }
+.jr-pas[data-kleur='wit'] .jr-pas-verloop { background-image: url('/wallet/doek-wit.jpg'); background-color: #dde1e6; }
+.jr-pas[data-kleur='zwart'] .jr-pas-verloop { background-image: url('/wallet/doek-zwart.jpg'); background-color: #111; }
+.jr-pas[data-kleur='brons'] .jr-pas-verloop { background-image: url('/wallet/doek-brons.jpg'); background-color: #6b3f1f; }
+.jr-pas[data-kleur='zilver'] .jr-pas-verloop { background-image: url('/wallet/doek-zilver.jpg'); background-color: #7d848d; }
+.jr-pas[data-kleur='goud'] .jr-pas-verloop { background-image: url('/wallet/doek-goud.jpg'); background-color: #8a6418; }
+.jr-pas-korrel {
+  opacity: 0.12;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='k'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.2' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23k)'/%3E%3C/svg%3E");
+}
+@keyframes jr-pas {
+  from { transform: scale(1.06) translate(-1.5%, -1%); }
+  to { transform: scale(1.06) translate(1.5%, 1%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jr-pas-verloop { animation: none; }
+  .jr-pas { transform: none !important; }
+}

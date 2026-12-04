@@ -5313,3 +5313,243 @@ BEGIN
   END IF;
 END $jr_0077_aanvraag_productsheet$;
 
+-- ---------------------------------------------------------------------------
+-- 0078_dienst_catalogus
+-- ---------------------------------------------------------------------------
+
+DO $jr_0078_dienst_catalogus$
+BEGIN
+  IF EXISTS (SELECT 1 FROM "drizzle"."__drizzle_migrations" WHERE hash = 'fdb426ef3c04bca1274b7de2803bdda5f7ecb67be3e3505f62103fb7075fb532') THEN
+    RAISE NOTICE 'Overgeslagen: 0078_dienst_catalogus stond er al.';
+  ELSE
+    ALTER TABLE "services" ADD COLUMN "counts_toward_status" boolean DEFAULT true NOT NULL;
+
+    ALTER TABLE "services" ADD COLUMN "status_discount" boolean DEFAULT true NOT NULL;
+
+    ALTER TABLE "services" ADD COLUMN "from_price_cents" integer;
+
+    ALTER TABLE "services" ADD COLUMN "moneybird_ledger_id" text;
+
+    ALTER TABLE "services" ADD CONSTRAINT "service_from_price_positive" CHECK ("services"."from_price_cents" IS NULL OR "services"."from_price_cents" > 0);
+
+    -- De producten van de voorstelgenerator in de catalogus, met de prijs die in de generator stond.
+    -- Bestaat een code al, dan blijft wat er staat: die prijs is dan bewust gekozen.
+    INSERT INTO "services" ("code", "name", "category", "department", "unit", "unit_price_cents") VALUES
+      ('SU-BASIS', 'Basis set-up', 'Set-up', 'Marketing', 'project', 150000),
+      ('SU-COOKIE', 'Cookietoestemming', 'Set-up', 'Marketing', 'project', 10000),
+      ('SU-LP', 'Landingspagina bouwen', 'Set-up', 'Marketing', 'project', 50000),
+      ('SU-SPEED', 'Snelheid herstellen', 'Set-up', 'Marketing', 'project', 75000),
+      ('SU-REDIR', 'Redirects rechtzetten', 'Set-up', 'Marketing', 'project', 50000),
+      ('SU-MAILAUTH', 'E-mailauthenticatie', 'Set-up', 'Marketing', 'project', 25000),
+      ('SU-META', 'Set-up Meta Ads', 'Set-up', 'Marketing', 'project', 60000),
+      ('SU-TIKTOK', 'Set-up TikTok Ads', 'Set-up', 'Marketing', 'project', 50000),
+      ('SU-LINKEDIN', 'Set-up LinkedIn Ads', 'Set-up', 'Marketing', 'project', 50000),
+      ('SU-GOOGLE', 'Set-up Google Ads', 'Set-up', 'Marketing', 'project', 100000),
+      ('SU-EMAIL', 'Set-up e-mailmarketing', 'Set-up', 'Marketing', 'project', 50000),
+      ('SU-CONT-PARTNER', 'Contentplan en briefing voor een contentpartner', 'Set-up', 'Marketing', 'project', 30000),
+      ('SU-CALENDLY', 'Calendly koppelen', 'Set-up', 'Marketing', 'project', 25000),
+      ('MP-BASIS', 'Marketing Fundamentals', 'Maandpakket', 'Marketing', 'month', 25000),
+      ('MP-KANAAL', 'Kanaalbeheer', 'Maandpakket', 'Marketing', 'month', 50000),
+      ('MP-CAMPAGNE', 'Extra campagne', 'Maandpakket', 'Marketing', 'month', 25000),
+      ('MP-MAILING', 'Mailing per maand', 'Maandpakket', 'Marketing', 'month', 25000),
+      ('MP-STAFFEL', 'Staffel advertentiebudget', 'Maandpakket', 'Marketing', 'month', 25000),
+      ('LOS-MAILING', 'Campagnemailing', 'Losse opdrachten', 'Marketing', 'piece', 25000),
+      ('LOS-CONTENTRONDE', 'Extra contentronde', 'Losse opdrachten', 'Marketing', 'piece', 50000),
+      ('LOS-DRAAIDAG', 'Extra contentshoot', 'Losse opdrachten', 'Marketing', 'piece', 150000),
+      ('LOS-LP', 'Landingspagina', 'Losse opdrachten', 'Marketing', 'piece', 50000),
+      ('LOS-CAMPAGNE', 'Nieuwe campagne opzetten', 'Losse opdrachten', 'Marketing', 'piece', 25000)
+    ON CONFLICT ("code") DO NOTHING;
+
+    INSERT INTO "drizzle"."__drizzle_migrations" ("hash", "created_at")
+    VALUES ('fdb426ef3c04bca1274b7de2803bdda5f7ecb67be3e3505f62103fb7075fb532', 1796358587155);
+    RAISE NOTICE 'Toegepast: 0078_dienst_catalogus.';
+  END IF;
+END $jr_0078_dienst_catalogus$;
+
+-- ---------------------------------------------------------------------------
+-- 0079_klantniveau
+-- ---------------------------------------------------------------------------
+
+DO $jr_0079_klantniveau$
+BEGIN
+  IF EXISTS (SELECT 1 FROM "drizzle"."__drizzle_migrations" WHERE hash = '2b390e608ec093d68cf789988dad95ffd08b437f14dc83c4345d099d6cc5c45a') THEN
+    RAISE NOTICE 'Overgeslagen: 0079_klantniveau stond er al.';
+  ELSE
+    CREATE TYPE "public"."klant_niveau" AS ENUM('black_label', 'brons', 'zilver', 'goud', 'blue');
+
+    CREATE TYPE "public"."prijsafspraak_soort" AS ENUM('vaste_korting', 'vast_uurtarief');
+
+    CREATE TABLE "klant_niveaus" (
+    	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+    	"organization_id" uuid NOT NULL,
+    	"jaar" integer NOT NULL,
+    	"niveau" "klant_niveau" NOT NULL,
+    	"basis_omzet_cents" bigint NOT NULL,
+    	"totaal_omzet_cents" bigint NOT NULL,
+    	"berekend_op" timestamp with time zone DEFAULT now() NOT NULL,
+    	CONSTRAINT "klant_niveau_jaar_geldig" CHECK ("klant_niveaus"."jaar" BETWEEN 2018 AND 2100),
+    	CONSTRAINT "klant_niveau_omzet_geldig" CHECK ("klant_niveaus"."basis_omzet_cents" >= 0 AND "klant_niveaus"."totaal_omzet_cents" >= "klant_niveaus"."basis_omzet_cents")
+    );
+
+
+    CREATE TABLE "prijsafspraken" (
+    	"organization_id" uuid PRIMARY KEY NOT NULL,
+    	"soort" "prijsafspraak_soort" NOT NULL,
+    	"korting_honderdsten" integer,
+    	"uurtarief_cents" integer,
+    	"reden" text NOT NULL,
+    	"geldig_tot" date,
+    	"updated_by_user_id" uuid,
+    	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+    	CONSTRAINT "prijsafspraak_reden_niet_leeg" CHECK (length(trim("prijsafspraken"."reden")) > 0),
+    	CONSTRAINT "prijsafspraak_compleet" CHECK (("prijsafspraken"."soort" = 'vaste_korting' AND "prijsafspraken"."korting_honderdsten" BETWEEN 1 AND 10000 AND "prijsafspraken"."uurtarief_cents" IS NULL)
+            OR ("prijsafspraken"."soort" = 'vast_uurtarief' AND "prijsafspraken"."uurtarief_cents" > 0 AND "prijsafspraken"."korting_honderdsten" IS NULL))
+    );
+
+
+    ALTER TABLE "organizations" ADD COLUMN "automatische_incasso" boolean DEFAULT false NOT NULL;
+
+    ALTER TABLE "klant_niveaus" ADD CONSTRAINT "klant_niveaus_organization_id_organizations_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organizations"("id") ON DELETE cascade ON UPDATE no action;
+
+    ALTER TABLE "prijsafspraken" ADD CONSTRAINT "prijsafspraken_organization_id_organizations_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organizations"("id") ON DELETE cascade ON UPDATE no action;
+
+    ALTER TABLE "prijsafspraken" ADD CONSTRAINT "prijsafspraken_updated_by_user_id_users_id_fk" FOREIGN KEY ("updated_by_user_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;
+
+    CREATE UNIQUE INDEX "klant_niveaus_org_jaar_idx" ON "klant_niveaus" USING btree ("organization_id","jaar");
+
+    -- Net als elke tabel: dicht voor de Supabase-API, alleen de server leest hier.
+    ALTER TABLE "klant_niveaus" ENABLE ROW LEVEL SECURITY;
+
+    ALTER TABLE "prijsafspraken" ENABLE ROW LEVEL SECURITY;
+
+    INSERT INTO "drizzle"."__drizzle_migrations" ("hash", "created_at")
+    VALUES ('2b390e608ec093d68cf789988dad95ffd08b437f14dc83c4345d099d6cc5c45a', 1796370798477);
+    RAISE NOTICE 'Toegepast: 0079_klantniveau.';
+  END IF;
+END $jr_0079_klantniveau$;
+
+-- ---------------------------------------------------------------------------
+-- 0080_klantniveau_instellingen
+-- ---------------------------------------------------------------------------
+
+DO $jr_0080_klantniveau_instellingen$
+BEGIN
+  IF EXISTS (SELECT 1 FROM "drizzle"."__drizzle_migrations" WHERE hash = 'dcdbddfba6cced6e62870fd7cc356a5f519f76a7ee3fd11722070d3a7942926f') THEN
+    RAISE NOTICE 'Overgeslagen: 0080_klantniveau_instellingen stond er al.';
+  ELSE
+    CREATE TABLE "klant_niveau_instellingen" (
+    	"niveau" "klant_niveau" PRIMARY KEY NOT NULL,
+    	"naam" text NOT NULL,
+    	"vanaf_cents" bigint NOT NULL,
+    	"korting_honderdsten" integer NOT NULL,
+    	"voordelen" text[] DEFAULT ARRAY[]::text[] NOT NULL,
+    	"updated_by_user_id" uuid,
+    	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+    	CONSTRAINT "klant_niveau_instelling_naam" CHECK (length(trim("klant_niveau_instellingen"."naam")) > 0),
+    	CONSTRAINT "klant_niveau_instelling_vanaf" CHECK ("klant_niveau_instellingen"."vanaf_cents" >= 0),
+    	CONSTRAINT "klant_niveau_instelling_korting" CHECK ("klant_niveau_instellingen"."korting_honderdsten" BETWEEN 0 AND 10000)
+    );
+
+
+    CREATE TABLE "klant_omzet" (
+    	"organization_id" uuid NOT NULL,
+    	"jaar" integer NOT NULL,
+    	"omzet_cents" bigint NOT NULL,
+    	"bijgewerkt_op" timestamp with time zone DEFAULT now() NOT NULL,
+    	CONSTRAINT "klant_omzet_organization_id_jaar_pk" PRIMARY KEY("organization_id","jaar")
+    );
+
+
+    ALTER TABLE "klant_niveaus" ADD COLUMN "handmatig" boolean DEFAULT false NOT NULL;
+
+    ALTER TABLE "klant_niveaus" ADD COLUMN "reden" text;
+
+    ALTER TABLE "klant_niveau_instellingen" ADD CONSTRAINT "klant_niveau_instellingen_updated_by_user_id_users_id_fk" FOREIGN KEY ("updated_by_user_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;
+
+    ALTER TABLE "klant_omzet" ADD CONSTRAINT "klant_omzet_organization_id_organizations_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organizations"("id") ON DELETE cascade ON UPDATE no action;
+
+    ALTER TABLE "klant_niveaus" ADD CONSTRAINT "klant_niveau_handmatig_reden" CHECK (NOT "klant_niveaus"."handmatig" OR length(trim(coalesce("klant_niveaus"."reden", ''))) > 0);
+
+    -- De standaardniveaus (besluit december 2026). Aan te passen in Beheer → Klantniveaus.
+    INSERT INTO "klant_niveau_instellingen" ("niveau", "naam", "vanaf_cents", "korting_honderdsten") VALUES
+      ('black_label', 'Black Label', 0, 0),
+      ('brons', 'Bronze', 1000000, 200),
+      ('zilver', 'Silver', 2500000, 500),
+      ('goud', 'Gold', 7500000, 800),
+      ('blue', 'Blue', 100000000, 1400)
+    ON CONFLICT ("niveau") DO NOTHING;
+
+    ALTER TABLE "klant_niveau_instellingen" ENABLE ROW LEVEL SECURITY;
+
+    ALTER TABLE "klant_omzet" ENABLE ROW LEVEL SECURITY;
+
+    INSERT INTO "drizzle"."__drizzle_migrations" ("hash", "created_at")
+    VALUES ('dcdbddfba6cced6e62870fd7cc356a5f519f76a7ee3fd11722070d3a7942926f', 1796372461550);
+    RAISE NOTICE 'Toegepast: 0080_klantniveau_instellingen.';
+  END IF;
+END $jr_0080_klantniveau_instellingen$;
+
+-- ---------------------------------------------------------------------------
+-- 0081_klantniveau_groep
+-- ---------------------------------------------------------------------------
+
+DO $jr_0081_klantniveau_groep$
+BEGIN
+  IF EXISTS (SELECT 1 FROM "drizzle"."__drizzle_migrations" WHERE hash = '983210fdde7a0b48bbbdd6d6f8646d278388e37af2de166f3c455cb31bb68e3b') THEN
+    RAISE NOTICE 'Overgeslagen: 0081_klantniveau_groep stond er al.';
+  ELSE
+    ALTER TABLE "organizations" ADD COLUMN "niveau_groep" uuid;
+
+    ALTER TABLE "organizations" ADD CONSTRAINT "organizations_niveau_groep_organizations_id_fk" FOREIGN KEY ("niveau_groep") REFERENCES "public"."organizations"("id") ON DELETE set null ON UPDATE no action;
+
+    CREATE INDEX "organizations_niveau_groep_idx" ON "organizations" USING btree ("niveau_groep");
+
+    ALTER TABLE "organizations" ADD CONSTRAINT "organization_groep_niet_zichzelf" CHECK ("organizations"."niveau_groep" IS NULL OR "organizations"."niveau_groep" <> "organizations"."id");
+
+    -- Voorstel voor de voordelen per niveau (december 2026). Alleen waar nog niets staat; aan te passen in Beheer → Klantniveaus.
+    UPDATE "klant_niveau_instellingen" SET "voordelen" = v.voordelen
+    FROM (VALUES
+      ('black_label'::klant_niveau, ARRAY[
+        'Je eigen portaal: budget, planning en resultaten altijd inzichtelijk',
+        'Een vaste contactpersoon die je bedrijf kent',
+        'Een eigen WhatsApp-groep met het team'
+      ]),
+      ('brons'::klant_niveau, ARRAY[
+        'Alles van Black Label',
+        'Elk jaar een evaluatie: wat werkte, wat niet, wat nu',
+        'Een tegoed voor drukwerk, hosting of tools, geldig tot 31 december'
+      ]),
+      ('zilver'::klant_niveau, ARRAY[
+        'Alles van Bronze',
+        'Twee keer per jaar een strategiesessie',
+        'Voorrang in de planning bij spoedwerk',
+        'Een groter tegoed voor drukwerk, hosting of tools'
+      ]),
+      ('goud'::klant_niveau, ARRAY[
+        'Alles van Silver',
+        'Elk kwartaal een strategiesessie met de eigenaren',
+        'Eén workshop per jaar voor je team, op een onderwerp naar keuze',
+        'Als eerste nieuwe diensten en tools proberen'
+      ]),
+      ('blue'::klant_niveau, ARRAY[
+        'Alles van Gold',
+        'Blue blijf je, ook als je een jaar minder besteedt',
+        'Een directe lijn met de eigenaren',
+        'Elk jaar een strategiedag, bij jullie of bij ons'
+      ])
+    ) AS v(niveau, voordelen)
+    WHERE "klant_niveau_instellingen"."niveau" = v.niveau
+      AND cardinality(coalesce("klant_niveau_instellingen"."voordelen", '{}')) = 0;
+
+
+    -- De namen in het Engels (besluit december 2026), zoals op de factuur: Gold-Partner. Alleen waar de oude standaardnaam nog staat.
+    UPDATE "klant_niveau_instellingen" SET "naam" = CASE "naam" WHEN 'Brons' THEN 'Bronze' WHEN 'Zilver' THEN 'Silver' WHEN 'Goud' THEN 'Gold' END
+    WHERE "naam" IN ('Brons', 'Zilver', 'Goud');
+
+    INSERT INTO "drizzle"."__drizzle_migrations" ("hash", "created_at")
+    VALUES ('983210fdde7a0b48bbbdd6d6f8646d278388e37af2de166f3c455cb31bb68e3b', 1796374438560);
+    RAISE NOTICE 'Toegepast: 0081_klantniveau_groep.';
+  END IF;
+END $jr_0081_klantniveau_groep$;
+

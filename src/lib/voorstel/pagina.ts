@@ -12,6 +12,7 @@
 
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
+import { generatorPrijzen, prijzenScript } from './producten'
 
 const BESTAND = path.join(/*turbopackIgnore: true*/ process.cwd(), 'src/lib/voorstel/generator.html')
 
@@ -64,20 +65,35 @@ export const VERSIE = (process.env.GENERATOR_VERSIE || 'lokaal').slice(0, 7)
 
 const TERUG = `<div style="font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:13px;background:#1C1C1E;color:#fff;padding:8px 16px;display:flex;justify-content:space-between;gap:12px;align-items:center"><a href="/beheer/voorstellen" style="color:#fff;text-decoration:none">← Alle voorstellen</a><span style="color:#ADADB2">Voorstelgenerator · versie ${VERSIE}</span></div>`
 
-/** De generator met de vervanger en een terugbalk erin. */
-export function zetIn(html: string): string {
+/** De generator met de vervanger, de prijzen uit de catalogus en een terugbalk erin. */
+export function zetIn(html: string, prijzen: Record<string, number> = {}): string {
   let uit = html.replace('AI werkt in de gepubliceerde pagina op claude.ai.', 'AI werkt pas als de AI-sleutel in het portaal is ingesteld.')
   const script = uit.indexOf('<script')
   if (script < 0) throw new Error('De generator heeft geen script.')
-  uit = `${uit.slice(0, script)}<script>${SHIM}</script>${uit.slice(script)}`
+  uit = `${uit.slice(0, script)}<script>${prijzenScript(prijzen)}${SHIM}</script>${uit.slice(script)}`
   uit = uit.replace('<body>', `<body>${TERUG}`)
   return uit
 }
 
-let cache: string | null = null
+let bestand: string | null = null
+
+/** De actuele prijzen uit Beheer → Diensten. Lukt dat niet, dan rekent de generator met zijn eigen prijzen. */
+async function catalogusPrijzen(): Promise<Record<string, number>> {
+  try {
+    const [{ db }, { services }] = await Promise.all([import('@/db'), import('@/db/schema')])
+    const rijen = await db
+      .select({ code: services.code, unitPriceCents: services.unitPriceCents, active: services.active })
+      .from(services)
+    return generatorPrijzen(rijen)
+  } catch (error) {
+    console.error('[voorstel] prijzen uit de catalogus niet geladen:', error)
+    return {}
+  }
+}
 
 export async function generatorPagina(): Promise<string> {
-  if (cache && process.env.NODE_ENV === 'production') return cache
-  cache = zetIn(await readFile(BESTAND, 'utf8'))
-  return cache
+  // Het bestand verandert alleen met een nieuwe build; de prijzen elke keer vers,
+  // zodat een gewijzigde prijs meteen in het volgende voorstel staat.
+  if (!bestand || process.env.NODE_ENV !== 'production') bestand = await readFile(BESTAND, 'utf8')
+  return zetIn(bestand, await catalogusPrijzen())
 }
