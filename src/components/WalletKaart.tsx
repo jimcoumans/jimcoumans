@@ -23,7 +23,6 @@ export function WalletKaart({
   saldo,
   ondertitel,
   status,
-  negatief = false,
   label = 'Resterend budget',
   kleur = 'blue',
   niveau,
@@ -36,7 +35,6 @@ export function WalletKaart({
   saldo: string
   ondertitel?: string
   status?: string
-  negatief?: boolean
   /** De regel klein boven het bedrag. */
   label?: string
   /** De kleur van de pas, naar het klantniveau. */
@@ -117,7 +115,7 @@ export function WalletKaart({
             </div>
             <div className="absolute bottom-4 left-4 right-4">
               <p className={`text-[11px] ${licht ? 'text-black/65' : 'text-white/75'}`}>{label}</p>
-              <p className={`tabular mt-1 text-[28px] font-normal leading-none tracking-[-0.02em] ${negatief ? (licht ? 'text-[#B3261E]' : 'text-[#FFD0CC]') : ''}`}>{saldo}</p>
+              <p className="tabular mt-1 text-[28px] font-normal leading-none tracking-[-0.02em]">{saldo}</p>
             </div>
           </div>
         ) : compact ? (
@@ -141,7 +139,7 @@ export function WalletKaart({
           {/* Alleen het budget, groot, waar op het doek de slogan staat. */}
           <div className="absolute bottom-5 left-5 right-14 sm:bottom-6 sm:left-6">
             <p className={`text-xs ${licht ? 'text-black/65' : 'text-white/75'}`}>{label}</p>
-            <p className={`tabular mt-1.5 text-[34px] font-normal leading-none tracking-[-0.02em] sm:text-[44px] ${negatief ? (licht ? 'text-[#B3261E]' : 'text-[#FFD0CC]') : ''}`}>{saldo}</p>
+            <p className="tabular mt-1.5 text-[34px] font-normal leading-none tracking-[-0.02em] sm:text-[44px]">{saldo}</p>
             {status && <span className={`mt-2 inline-block rounded-full ${licht ? 'bg-black/10' : 'bg-white/20'} px-2.5 py-0.5 text-xs backdrop-blur`}>{status}</span>}
           </div>
 

@@ -1,4 +1,4 @@
-import { formatCents } from '@/lib/money'
+import { formatCents, formatSaldo } from '@/lib/money'
 import { formatRelative } from '@/lib/dates'
 import type { WalletBalance } from '@/lib/ledger'
 import type { Wallet } from '@/db/schema'
@@ -43,10 +43,9 @@ export function BalanceCard({
       <WalletKaart
         organisatie={organisatie ?? ''}
         walletNaam={wallet.name}
-        saldo={formatCents(balance.balanceCents)}
+        saldo={formatSaldo(balance.balanceCents)}
         ondertitel={`${negatief ? 'Openstaand bedrag' : 'Beschikbaar budget'}${balance.lastEntryOn ? ` · laatste mutatie ${formatRelative(balance.lastEntryOn)}` : ''}`}
         status={wallet.status !== 'active' ? (wallet.status === 'paused' ? 'Gepauzeerd' : 'Afgesloten') : undefined}
-        negatief={negatief}
         label={negatief ? 'Openstaand bedrag' : 'Resterend budget'}
         kleur={kleur}
         niveau={niveau}

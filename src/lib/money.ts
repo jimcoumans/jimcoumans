@@ -19,6 +19,14 @@ export function formatCents(cents: number): string {
   return nlEuro.format(cents / 100)
 }
 
+/**
+ * Een saldo op de pas: een min-teken vóór het bedrag (−€ 1.250,00) in plaats
+ * van "€ -1.250,00", zonder kleur. Zo leest een tekort als een gewoon bedrag.
+ */
+export function formatSaldo(cents: number): string {
+  return cents < 0 ? `−${formatCents(-cents)}` : formatCents(cents)
+}
+
 const nlEuroRond = new Intl.NumberFormat('nl-NL', {
   style: 'currency',
   currency: 'EUR',
