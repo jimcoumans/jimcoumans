@@ -15,6 +15,14 @@ const contactSchema = z.object({
   address1: z.string().nullish(),
   zipcode: z.string().nullish(),
   city: z.string().nullish(),
+  address2: z.string().nullish(),
+  country: z.string().nullish(),
+  phone: z.string().nullish(),
+  tax_number: z.string().nullish(),
+  attention: z.string().nullish(),
+  send_invoices_to_email: z.string().nullish(),
+  send_invoices_to_attention: z.string().nullish(),
+  delivery_method: z.string().nullish(),
 })
 export type MoneybirdContact = z.infer<typeof contactSchema>
 

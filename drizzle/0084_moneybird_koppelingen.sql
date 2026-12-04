@@ -18,6 +18,7 @@ CREATE TABLE "moneybird_koppelingen" (
 	"omzet_jaar" integer,
 	"omzet_cents" bigint DEFAULT 0 NOT NULL,
 	"laatste_factuur_op" date,
+	"eerste_factuur_op" date,
 	"bijgewerkt_op" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "moneybird_koppeling_gekoppeld_of_genegeerd" CHECK ("moneybird_koppelingen"."organization_id" IS NULL OR "moneybird_koppelingen"."genegeerd_reden" IS NULL)
 );

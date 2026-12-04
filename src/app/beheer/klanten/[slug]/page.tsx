@@ -4,6 +4,7 @@ import { voorstellenVoorBedrijf } from '@/lib/voorstellen'
 import { getOrganizationBySlug, listStaff } from '@/lib/admin'
 import { formatRelative } from '@/lib/dates'
 import { contactenVan } from '@/lib/moneybird/koppelen-db'
+import { werkBedrijfBijActie } from '../../moneybird-koppel-actions'
 import { listActiveServices } from '@/lib/services'
 import { getWalletEntries, getReversedEntryIds } from '@/lib/ledger'
 import { getOrganizationInvoices, invoiceStatusLabels, invoiceStatusStyles } from '@/lib/invoices'
@@ -480,7 +481,16 @@ export default async function KlantPage({
               <section aria-label="In Moneybird" className="rounded-xl bg-white p-5 shadow-sm">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h3 className="text-[15px]">In Moneybird</h3>
-                  <a href="/beheer/moneybird-koppelen" className="text-jr-blue text-[13px] hover:underline">Koppelingen beheren</a>
+                  <div className="flex items-baseline gap-4">
+                    {user.role === 'admin' && (
+                      <ActionForm action={werkBedrijfBijActie} submitLabel="Gegevens overnemen" resetOnSuccess={false} geluktTekst="Overgenomen."
+                        submitClassName="!min-h-0 !bg-transparent !px-0 !py-0 !font-normal !text-[13px] text-jr-blue underline" className="">
+                        <input type="hidden" name="organizationId" value={klant.organization.id} />
+                        <input type="hidden" name="slug" value={slug} />
+                      </ActionForm>
+                    )}
+                    <a href="/beheer/moneybird-koppelen" className="text-jr-blue text-[13px] hover:underline">Koppelingen beheren</a>
+                  </div>
                 </div>
                 <ul className="mt-2 divide-y divide-gray-100 text-sm">
                   {mbKoppelingen.map((k) => (
@@ -496,6 +506,9 @@ export default async function KlantPage({
                     </li>
                   ))}
                 </ul>
+                <p className="mt-2 text-xs text-gray-600">
+                  KvK, btw-nummer en factuurgegevens komen uit Moneybird; het bezoekadres, de telefoon en het e-mailadres alleen als ze hier leeg zijn. Klant sinds is de eerste factuur. Elke nacht bijgewerkt.
+                </p>
                 {mbKoppelingen.length > 1 && (
                   <p className="mt-2 text-xs text-gray-600">De omzet van alle contacten telt mee voor het klantniveau. Abonnementen en het retainerbudget lopen via het hoofdcontact.</p>
                 )}

@@ -1,5 +1,5 @@
 {
-  "id": "9ddcd159-83f3-4891-a575-01de9e0d6342",
+  "id": "c873634a-5535-4c91-b0fb-f7e040aa71d7",
   "prevId": "9a839974-0ad9-4a7f-9ebd-80329d6596d8",
   "version": "7",
   "dialect": "postgresql",
@@ -10091,6 +10091,12 @@
         },
         "laatste_factuur_op": {
           "name": "laatste_factuur_op",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "eerste_factuur_op": {
+          "name": "eerste_factuur_op",
           "type": "date",
           "primaryKey": false,
           "notNull": false

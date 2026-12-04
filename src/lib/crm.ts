@@ -54,6 +54,7 @@ export const BRANCHES = [
   'Sport & leisure',
   'Bouw',
   'Onderwijs',
+  'Accountancy',
 ] as const
 
 export const partnerTypeLabels = {

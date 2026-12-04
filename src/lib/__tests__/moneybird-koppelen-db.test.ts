@@ -98,3 +98,34 @@ test('sync: zeker koppelt, voorstel wacht, nieuw bedrijf, negeren, omzet over al
   await kd.deelVoorstellenUit()
   assert.equal((await rij(c(1))).organizationId, null)
 })
+
+test('gegevens uit Moneybird: boekhouding leidend, de rest alleen als het leeg is, klant sinds de eerste factuur', { skip: zonderDb && 'geen DATABASE_URL' }, async () => {
+  const { db, schema, kd, eq } = await modules()
+  const id = `7${t}1`
+  contactIds.push(id)
+  const [org] = await db.insert(schema.organizations).values({
+    slug: `agz-${t}`, name: 'AGZ', moneybirdContactId: id, phone: '043 000 00 00', kvkNumber: '11111111', invoiceEmail: 'oud@agz.nl',
+  }).returning()
+  orgIds.push(org!.id)
+  await db.insert(schema.moneybirdKoppelingen).values({ moneybirdContactId: id, organizationId: org!.id, factuurnaam: 'AGZ', eersteFactuurOp: '2019-03-14' })
+  await db.insert(schema.moneybirdKoppelingen).values({ moneybirdContactId: `7${t}2`, organizationId: org!.id, factuurnaam: 'AGZ oud', eersteFactuurOp: '2018-06-01' })
+  contactIds.push(`7${t}2`)
+
+  await kd.neemGegevensOver(org!.id, {
+    id, company_name: 'AGZ', customer_id: `n${t}`, chamber_of_commerce: '3008 5488', tax_number: 'NL001234567B01',
+    address1: 'Stationsstraat 1', zipcode: '6221 BN', city: 'Maastricht', phone: '06 12345678',
+    email: 'info@agz.nl', send_invoices_to_email: 'crediteuren@agz.nl', delivery_method: 'Email',
+  })
+  const [o] = await db.select().from(schema.organizations).where(eq(schema.organizations.id, org!.id))
+  assert.equal(o!.kvkNumber, '30085488', 'boekhouding: Moneybird leidend')
+  assert.equal(o!.invoiceEmail, 'crediteuren@agz.nl')
+  assert.equal(o!.invoiceAddressLine, 'Stationsstraat 1')
+  assert.equal(o!.vatNumber, 'NL001234567B01')
+  assert.equal(o!.verzendmethode, 'email')
+  assert.equal(o!.addressLine, 'Stationsstraat 1', 'bezoekadres was leeg')
+  assert.equal(o!.phone, '043 000 00 00', 'telefoon stond er al')
+  assert.equal(o!.email, 'info@agz.nl')
+  assert.equal(o!.customerNumber, `n${t}`)
+  assert.equal(o!.clientSince!.toISOString().slice(0, 10), '2018-06-01', 'eerste factuur over alle contacten')
+})
+

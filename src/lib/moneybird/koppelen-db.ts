@@ -62,7 +62,7 @@ export type SyncUitkomst = { contacten: number; automatisch: number; voorstellen
  * Haalt de contacten met een factuur in `jaar` uit Moneybird en werkt de
  * koppelingen bij. Raakt nooit een koppeling of negeren van het team aan.
  */
-export async function syncMoneybirdKoppelingen(jaar: number, bron?: Bron): Promise<SyncUitkomst> {
+export async function syncMoneybirdKoppelingen(jaar: number, bron?: Bron, stopOp: number = Date.now() + 20_000): Promise<SyncUitkomst> {
   const data = bron ?? (await haalOp(jaar))
   const vanJaar = data.facturen.filter((f) => (f.invoice_date ?? '').startsWith(String(jaar)) && verstuurd(f))
   const uit = uitgeslotenGrootboeken(data.grootboeken)
@@ -112,7 +112,35 @@ export async function syncMoneybirdKoppelingen(jaar: number, bron?: Bron): Promi
     }
   }
 
-  return { contacten: laatste.size, ...(await deelVoorstellenUit()) }
+  const uitkomst = await deelVoorstellenUit()
+  await werkGekoppeldeBij(perId, stopOp)
+  return { contacten: laatste.size, ...uitkomst }
+}
+
+/**
+ * Voor elk gekoppeld bedrijf de gegevens uit Moneybird overnemen. De eerste
+ * factuur kost per contact een vraag aan Moneybird: die alleen voor wie hem
+ * nog mist, zolang er tijd is (de rest volgt de nacht erna).
+ */
+async function werkGekoppeldeBij(contacten: Map<string, MoneybirdContact>, stopOp: number) {
+  const gekoppeld = await db.select().from(moneybirdKoppelingen).where(isNotNull(moneybirdKoppelingen.organizationId))
+  const perOrg = new Map<string, typeof gekoppeld>()
+  for (const k of gekoppeld) perOrg.set(k.organizationId!, [...(perOrg.get(k.organizationId!) ?? []), k])
+  // Wie de eerste factuur nog mist, eerst: dat is het werk dat over nachten wordt verdeeld.
+  const volgorde = [...perOrg].sort(([, a], [, b]) => Number(b.some((k) => !k.eersteFactuurOp)) - Number(a.some((k) => !k.eersteFactuurOp)))
+  for (const [orgId, koppelingen] of volgorde) {
+    if (Date.now() > stopOp) break
+    for (const k of koppelingen.filter((k) => !k.eersteFactuurOp)) {
+      try {
+        const op = await eersteFactuur(k.moneybirdContactId)
+        if (op) await db.update(moneybirdKoppelingen).set({ eersteFactuurOp: op }).where(eq(moneybirdKoppelingen.moneybirdContactId, k.moneybirdContactId))
+      } catch {
+        // Volgende nacht opnieuw.
+      }
+    }
+    const [o] = await db.select({ hoofd: organizations.moneybirdContactId }).from(organizations).where(eq(organizations.id, orgId))
+    await neemGegevensOver(orgId, o?.hoofd ? contacten.get(o.hoofd) ?? null : null)
+  }
 }
 
 /**
@@ -165,11 +193,111 @@ async function open(contactId: string) {
   return k
 }
 
+/* ------------------------- Gegevens overnemen --------------------------- */
+
+const VERZEND: Record<string, 'email' | 'peppol' | 'zelf'> = { Email: 'email', Simplerinvoicing: 'peppol', Peppol: 'peppol', Manual: 'zelf', Post: 'zelf' }
+const leeg = (v: string | null | undefined) => (v ?? '').trim() === ''
+const waarde = (v: string | null | undefined) => (leeg(v) ? null : v!.trim())
+
+/**
+ * Wat er in Moneybird staat, in het bedrijf in het CRM.
+ *
+ * - Moneybird is leidend voor de boekhouding: KvK, btw-nummer, factuuradres,
+ *   factuurmail, t.a.v. en verzendmethode. Staat het in Moneybird, dan
+ *   overschrijft het wat er in het CRM staat.
+ * - Het bezoekadres, de telefoon en het algemene e-mailadres vult het alleen
+ *   als ze in het CRM leeg zijn: daar weet het team vaak meer.
+ * - Het klantnummer alleen als het in het CRM leeg is en geen ander bedrijf
+ *   het heeft (het klantnummer stuurt ClickUp aan).
+ * - Klant sinds: de eerste factuur, over alle Moneybird-contacten.
+ *
+ * Alleen van het hoofdcontact, behalve klant sinds.
+ */
+export async function neemGegevensOver(organizationId: string, contact: MoneybirdContact | null): Promise<void> {
+  const [org] = await db.select().from(organizations).where(eq(organizations.id, organizationId))
+  if (!org) return
+  const set: Partial<typeof organizations.$inferInsert> = {}
+
+  if (contact && contact.id === org.moneybirdContactId) {
+    const adres = [waarde(contact.address1), waarde(contact.address2)].filter(Boolean).join(', ') || null
+    const leidend = {
+      kvkNumber: kvkNummer(contact.chamber_of_commerce),
+      vatNumber: waarde(contact.tax_number),
+      invoiceAddressLine: adres,
+      invoicePostalCode: waarde(contact.zipcode),
+      invoiceCity: waarde(contact.city),
+      invoiceEmail: waarde(contact.send_invoices_to_email) ?? waarde(contact.email),
+      invoiceAttn: waarde(contact.send_invoices_to_attention) ?? waarde(contact.attention),
+      verzendmethode: contact.delivery_method ? VERZEND[contact.delivery_method] ?? null : null,
+    }
+    for (const [k, v] of Object.entries(leidend)) if (v) (set as Record<string, unknown>)[k] = v
+
+    if (leeg(org.addressLine) && leeg(org.postalCode) && adres) {
+      set.addressLine = adres
+      set.postalCode = waarde(contact.zipcode)
+      if (leeg(org.city)) set.city = waarde(contact.city)
+    } else if (leeg(org.city) && waarde(contact.city)) {
+      set.city = waarde(contact.city)
+    }
+    if (leeg(org.phone) && waarde(contact.phone)) set.phone = waarde(contact.phone)
+    if (leeg(org.email) && waarde(contact.email)) set.email = waarde(contact.email)
+    if (contact.company_name && leeg(org.klantType)) set.klantType = 'bedrijf'
+
+    const nummer = waarde(contact.customer_id)
+    if (leeg(org.customerNumber) && nummer) {
+      const [bezet] = await db.select({ id: organizations.id }).from(organizations).where(eq(organizations.customerNumber, nummer))
+      if (!bezet) set.customerNumber = nummer
+    }
+  }
+
+  const [eerste] = await db
+    .select({ op: sql<string | null>`min(${moneybirdKoppelingen.eersteFactuurOp})` })
+    .from(moneybirdKoppelingen)
+    .where(eq(moneybirdKoppelingen.organizationId, organizationId))
+  if (eerste?.op) set.clientSince = new Date(`${eerste.op}T12:00:00Z`)
+
+  // Alleen schrijven wat echt verandert.
+  const anders = Object.fromEntries(Object.entries(set).filter(([k, v]) => {
+    const oud = (org as Record<string, unknown>)[k]
+    return oud instanceof Date && v instanceof Date ? oud.getTime() !== v.getTime() : oud !== v
+  }))
+  if (Object.keys(anders).length > 0) {
+    await db.update(organizations).set({ ...anders, updatedAt: new Date() }).where(eq(organizations.id, organizationId))
+  }
+}
+
+/** De datum van de eerste factuur aan een contact, uit Moneybird. */
+async function eersteFactuur(contactId: string): Promise<string | null> {
+  const facturen = await moneybirdClient(AbortSignal.timeout(15_000)).facturen(contactId)
+  const data = facturen.filter((f) => verstuurd(f) && f.invoice_date).map((f) => f.invoice_date!).sort()
+  return data[0] ?? null
+}
+
+/**
+ * Na een koppeling: de eerste factuur opzoeken en de gegevens overnemen.
+ * Lukt Moneybird even niet, dan doet de nachtrun het later.
+ */
+export async function naKoppelen(contactId: string, organizationId: string, contact?: MoneybirdContact | null) {
+  try {
+    const c = contact === undefined ? await moneybirdClient().contact(contactId) : contact
+    const [k] = await db.select({ eerste: moneybirdKoppelingen.eersteFactuurOp }).from(moneybirdKoppelingen)
+      .where(eq(moneybirdKoppelingen.moneybirdContactId, contactId))
+    if (!k?.eerste) {
+      const op = await eersteFactuur(contactId)
+      if (op) await db.update(moneybirdKoppelingen).set({ eersteFactuurOp: op }).where(eq(moneybirdKoppelingen.moneybirdContactId, contactId))
+    }
+    await neemGegevensOver(organizationId, c)
+  } catch (error) {
+    console.error('[moneybird-koppelen] gegevens overnemen mislukt', error instanceof Error ? error.name : '')
+  }
+}
+
 /* ------------------------------ Handelingen ------------------------------ */
 
 export async function koppelAan(contactId: string, organizationId: string): Promise<void> {
   await open(contactId)
   await koppel(contactId, organizationId, 'handmatig')
+  await naKoppelen(contactId, organizationId)
 }
 
 export async function wijsVoorstelAf(contactId: string): Promise<void> {
@@ -245,6 +373,7 @@ export async function maakBedrijf(contactId: string, naam: string, uniekeSlug: (
   if (!org) throw new KoppelFout('Het bedrijf kon niet worden aangemaakt.')
   await db.insert(wallets).values({ organizationId: org.id, name: 'Marketing abonnement' })
   await koppel(contactId, org.id, 'handmatig')
+  await naKoppelen(contactId, org.id)
   return org.slug
 }
 
@@ -297,3 +426,16 @@ export async function nachtsyncKoppelingen(nu: Date = new Date()): Promise<strin
   const r = await syncMoneybirdKoppelingen(jaar)
   return `${r.contacten} contacten met een factuur in ${jaar}; ${r.automatisch} automatisch gekoppeld, ${r.voorstellen} voorstellen, ${r.open} open`
 }
+
+/** Voor één bedrijf, met de hand: de eerste facturen opzoeken en de gegevens overnemen. */
+export async function werkBedrijfBij(organizationId: string): Promise<void> {
+  const koppelingen = await db.select().from(moneybirdKoppelingen).where(eq(moneybirdKoppelingen.organizationId, organizationId))
+  const [org] = await db.select({ hoofd: organizations.moneybirdContactId }).from(organizations).where(eq(organizations.id, organizationId))
+  if (!org?.hoofd && koppelingen.length === 0) throw new KoppelFout('Dit bedrijf hangt nog niet aan een Moneybird-contact.')
+  for (const k of koppelingen.filter((k) => !k.eersteFactuurOp)) {
+    const op = await eersteFactuur(k.moneybirdContactId)
+    if (op) await db.update(moneybirdKoppelingen).set({ eersteFactuurOp: op }).where(eq(moneybirdKoppelingen.moneybirdContactId, k.moneybirdContactId))
+  }
+  await neemGegevensOver(organizationId, org?.hoofd ? await moneybirdClient().contact(org.hoofd) : null)
+}
+

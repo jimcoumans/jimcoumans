@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { and, eq } from 'drizzle-orm'
 import { db } from '@/db'
 import { moneybirdKoppelingen, organizations, subscriptions, wallets } from '@/db/schema'
+import { naKoppelen } from '@/lib/moneybird/koppelen-db'
 import { requireStaff, getSessionUser } from '@/lib/auth'
 import { LedgerError } from '@/lib/ledger'
 import { runBilling } from '@/lib/billing'
@@ -330,6 +331,8 @@ export async function koppelMoneybirdContact(formData: FormData): Promise<Action
         .onConflictDoUpdate({ target: moneybirdKoppelingen.moneybirdContactId, set: koppeling })
       return klant.slug
     })
+    // De gegevens uit Moneybird (KvK, factuuradres, klant sinds) in het CRM.
+    await naKoppelen(contactId, id, contact)
     revalidatePath(`/beheer/klanten/${slug}`)
     revalidatePath('/facturen')
   })

@@ -6234,7 +6234,7 @@ END $jr_0083_retainer_saldo$;
 
 DO $jr_0084_moneybird_koppelingen$
 BEGIN
-  IF EXISTS (SELECT 1 FROM "drizzle"."__drizzle_migrations" WHERE hash = 'c22c0397c866106d8cdf9391fc39bb4aac00e63efda3f71f3a38d398628f16de') THEN
+  IF EXISTS (SELECT 1 FROM "drizzle"."__drizzle_migrations" WHERE hash = '2437fa4f731294ba8230e155cfde351e4fd1fd5dd3c6c113370335a82fb3a20b') THEN
     RAISE NOTICE 'Overgeslagen: 0084_moneybird_koppelingen stond er al.';
   ELSE
     CREATE TYPE "public"."moneybird_koppeling_wijze" AS ENUM('automatisch', 'handmatig');
@@ -6258,6 +6258,7 @@ BEGIN
     	"omzet_jaar" integer,
     	"omzet_cents" bigint DEFAULT 0 NOT NULL,
     	"laatste_factuur_op" date,
+    	"eerste_factuur_op" date,
     	"bijgewerkt_op" timestamp with time zone DEFAULT now() NOT NULL,
     	CONSTRAINT "moneybird_koppeling_gekoppeld_of_genegeerd" CHECK ("moneybird_koppelingen"."organization_id" IS NULL OR "moneybird_koppelingen"."genegeerd_reden" IS NULL)
     );
@@ -6279,7 +6280,7 @@ BEGIN
     ON CONFLICT DO NOTHING;
 
     INSERT INTO "drizzle"."__drizzle_migrations" ("hash", "created_at")
-    VALUES ('c22c0397c866106d8cdf9391fc39bb4aac00e63efda3f71f3a38d398628f16de', 1796388176952);
+    VALUES ('2437fa4f731294ba8230e155cfde351e4fd1fd5dd3c6c113370335a82fb3a20b', 1796389369637);
     RAISE NOTICE 'Toegepast: 0084_moneybird_koppelingen.';
   END IF;
 END $jr_0084_moneybird_koppelingen$;

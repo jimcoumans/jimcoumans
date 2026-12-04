@@ -4,6 +4,7 @@ import { listOrganizations } from '@/lib/admin'
 import {
   getFilterKeuzes,
   filterKlantIds,
+  BRANCHES,
   contactAantallen,
   organizationStatusLabels,
   organizationStatusStyles,
@@ -122,7 +123,10 @@ export default async function BeheerPage({
                   options={Object.entries(organizationStatusLabels).map(([value, label]) => ({ value, label }))}
                 />
                 <Field label="Klantnummer" name="klantnummer" placeholder="672" />
-                <Field label="Branche" name="branche" placeholder="Horeca" />
+                <Field label="Branche" name="branche" placeholder="Horeca" list="branche-nieuw" />
+                <datalist id="branche-nieuw">
+                  {[...new Set([...BRANCHES, ...keuzes.branches])].map((b) => <option key={b} value={b} />)}
+                </datalist>
                 <Select label="Regio" name="regio" options={[{ value: '', label: 'Niet ingevuld' }, ...REGIOS.map((r) => ({ value: r, label: r }))]} />
                 <Field label="Plaats" name="plaats" placeholder="Valkenburg" />
                 <Field label="Website" name="website" placeholder="klant.nl" />

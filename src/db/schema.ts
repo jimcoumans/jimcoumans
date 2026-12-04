@@ -5878,6 +5878,8 @@ export const moneybirdKoppelingen = pgTable(
     omzetJaar: integer('omzet_jaar'),
     omzetCents: bigint('omzet_cents', { mode: 'number' }).notNull().default(0),
     laatsteFactuurOp: date('laatste_factuur_op', { mode: 'string' }),
+    /** De eerste factuur ooit aan dit contact: 'klant sinds'. */
+    eersteFactuurOp: date('eerste_factuur_op', { mode: 'string' }),
     bijgewerktOp: timestamp('bijgewerkt_op', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

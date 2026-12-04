@@ -18,6 +18,7 @@ import {
   nietMeerNegeren,
   ontkoppel,
   syncMoneybirdKoppelingen,
+  werkBedrijfBij,
   wijsVoorstelAf,
 } from '@/lib/moneybird/koppelen-db'
 import type { ActionResult } from './actions'
@@ -103,3 +104,14 @@ export async function telOmzetActie(): Promise<ActionResult> {
     await werkOmzetBij(jaar)
   })
 }
+
+export async function werkBedrijfBijActie(formData: FormData): Promise<ActionResult> {
+  return veilig(async () => {
+    const org = z.uuid().safeParse(formData.get('organizationId'))
+    if (!org.success) throw new KoppelFout('Onbekend bedrijf.')
+    await werkBedrijfBij(org.data)
+    const slug = String(formData.get('slug') ?? '')
+    if (slug) revalidatePath(`/beheer/klanten/${slug}`)
+  })
+}
+
