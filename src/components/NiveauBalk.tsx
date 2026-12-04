@@ -3,8 +3,8 @@ import { formatEuro } from '@/lib/money'
 
 /**
  * De voortgangsbalk, zoals bij print.com: waar de klant dit jaar staat, met
- * de niveaus als stappen erop. Gelijk verdeelde stappen, zodat Brons en
- * Zilver niet op een kluitje links zitten.
+ * de niveaus als stappen erop. Gelijk verdeelde stappen, zodat Bronze en
+ * Silver niet op een kluitje links zitten.
  */
 export function NiveauBalk({
   omzetCents,

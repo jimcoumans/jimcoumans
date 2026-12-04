@@ -27,9 +27,9 @@ ALTER TABLE "klant_niveaus" ADD CONSTRAINT "klant_niveau_handmatig_reden" CHECK 
 -- De standaardniveaus (besluit december 2026). Aan te passen in Beheer → Klantniveaus.
 INSERT INTO "klant_niveau_instellingen" ("niveau", "naam", "vanaf_cents", "korting_honderdsten") VALUES
   ('black_label', 'Black Label', 0, 0),
-  ('brons', 'Brons', 1000000, 200),
-  ('zilver', 'Zilver', 2500000, 500),
-  ('goud', 'Goud', 7500000, 800),
+  ('brons', 'Bronze', 1000000, 200),
+  ('zilver', 'Silver', 2500000, 500),
+  ('goud', 'Gold', 7500000, 800),
   ('blue', 'Blue', 100000000, 1400)
 ON CONFLICT ("niveau") DO NOTHING;--> statement-breakpoint
 ALTER TABLE "klant_niveau_instellingen" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint

@@ -40,12 +40,22 @@ test('korting per niveau, plus 1% voor automatische incasso', () => {
   assert.deepEqual([k('black_label', true), k('goud', true), k('blue', true)], [100, 900, 1500])
 })
 
-test('een vaste korting gaat boven niveau en incasso', () => {
+test('een vaste korting gaat boven het niveau; de incassokorting komt er altijd bij', () => {
   const afspraak: Afspraak = { soort: 'vaste_korting', kortingHonderdsten: 500, reden: 'Raamcontract', geldigTot: null }
   const k = kortingVoor({ niveau: 'goud', incasso: true, afspraak, dag })
   assert.equal(k.bron, 'afspraak')
-  assert.equal(k.kortingHonderdsten, 500)
-  assert.match(k.uitleg, /5%/)
+  assert.deepEqual([k.partnerHonderdsten, k.incassoHonderdsten, k.kortingHonderdsten], [500, 100, 600])
+  assert.match(k.uitleg, /5%.*incasso/)
+  assert.equal(kortingVoor({ niveau: 'goud', incasso: false, afspraak, dag }).kortingHonderdsten, 500)
+})
+
+test('partner- en incassovoordeel apart, voor twee regels op de factuur', () => {
+  // Thiessen: Gold, met incasso. € 1.000 bruto wordt € 80 partnervoordeel en € 10 incassovoordeel.
+  const k = kortingVoor({ niveau: 'goud', incasso: true, afspraak: null, dag })
+  assert.equal((100_000 * k.partnerHonderdsten) / 10_000, 8_000)
+  assert.equal((100_000 * k.incassoHonderdsten) / 10_000, 1_000)
+  // Ook bij een kleine opdracht: € 50 geeft € 0,50.
+  assert.equal((5_000 * kortingVoor({ niveau: 'black_label', incasso: true, afspraak: null, dag }).incassoHonderdsten) / 10_000, 50)
 })
 
 test('een verlopen afspraak telt niet meer: dan weer het niveau', () => {
@@ -66,9 +76,13 @@ test('prijs: korting alleen op eigen werk, afgerond op centen', () => {
 
 test('vast uurtarief: geldt voor uurwerk, de rest tegen lijstprijs', () => {
   const afspraak: Afspraak = { soort: 'vast_uurtarief', uurtariefCents: 8_500, reden: 'Vast uurtarief sinds 2024', geldigTot: null }
-  const k = kortingVoor({ niveau: 'goud', incasso: true, afspraak, dag })
-  assert.equal(prijsVoorKlant({ unitPriceCents: 11_000, unit: 'hour', statusDiscount: true }, k), 8_500)
-  assert.equal(prijsVoorKlant({ unitPriceCents: 50_000, unit: 'month', statusDiscount: true }, k), 50_000)
+  const zonder = kortingVoor({ niveau: 'goud', incasso: false, afspraak, dag })
+  assert.equal(prijsVoorKlant({ unitPriceCents: 11_000, unit: 'hour', statusDiscount: true }, zonder), 8_500)
+  assert.equal(prijsVoorKlant({ unitPriceCents: 50_000, unit: 'month', statusDiscount: true }, zonder), 50_000)
+  // Met incasso gaat er 1% af, ook van het afgesproken uurtarief.
+  const met = kortingVoor({ niveau: 'goud', incasso: true, afspraak, dag })
+  assert.equal(prijsVoorKlant({ unitPriceCents: 11_000, unit: 'hour', statusDiscount: true }, met), 8_415)
+  assert.equal(prijsVoorKlant({ unitPriceCents: 50_000, unit: 'month', statusDiscount: true }, met), 49_500)
 })
 
 const factuur = (o: Partial<MoneybirdFactuur>): MoneybirdFactuur => ({

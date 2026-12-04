@@ -110,11 +110,11 @@ test('niveau-instellingen: aanpassen, en de drempels moeten oplopen', { skip: zo
   const oud = await kn.leesNiveaus()
   const brons = oud.find((n) => n.niveau === 'brons')!
   try {
-    await kn.bewaarNiveauInstelling('brons', { naam: 'Brons', vanafCents: 1_200_000, kortingHonderdsten: 250, voordelen: ['Voorrang bij de planning', ' '] }, null)
+    await kn.bewaarNiveauInstelling('brons', { naam: 'Bronze', vanafCents: 1_200_000, kortingHonderdsten: 250, voordelen: ['Voorrang bij de planning', ' '] }, null)
     const nu = (await kn.leesNiveaus()).find((n) => n.niveau === 'brons')!
     assert.equal(nu.kortingHonderdsten, 250)
     assert.deepEqual(nu.voordelen, ['Voorrang bij de planning'])
-    await assert.rejects(kn.bewaarNiveauInstelling('zilver', { naam: 'Zilver', vanafCents: 500_000, kortingHonderdsten: 500, voordelen: [] }, null), /hoger/)
+    await assert.rejects(kn.bewaarNiveauInstelling('zilver', { naam: 'Silver', vanafCents: 500_000, kortingHonderdsten: 500, voordelen: [] }, null), /hoger/)
     await assert.rejects(kn.bewaarNiveauInstelling('black_label', { naam: 'Black Label', vanafCents: 100, kortingHonderdsten: 0, voordelen: [] }, null), /instap/)
   } finally {
     await kn.bewaarNiveauInstelling('brons', { naam: brons.naam, vanafCents: brons.vanafCents, kortingHonderdsten: brons.kortingHonderdsten, voordelen: brons.voordelen ?? [] }, null)

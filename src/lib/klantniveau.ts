@@ -6,17 +6,20 @@
    december 2026:
 
      Black Label   instap                         0%
-     Brons         vanaf € 10.000 per jaar        2%
-     Zilver        vanaf € 25.000 per jaar        5%
-     Goud          vanaf € 75.000 per jaar        8%
+     Bronze        vanaf € 10.000 per jaar        2%
+     Silver        vanaf € 25.000 per jaar        5%
+     Gold          vanaf € 75.000 per jaar        8%
      Blue          vanaf € 1 miljoen in totaal   14%  (blijft voor altijd)
 
    - Wat telt: alles wat aan James Robinson gefactureerd is, behalve
      doorbelast advertentiebudget (grootboek Adspend in Moneybird).
    - De korting geldt alleen op eigen werk (diensten met "krijgt niveaukorting").
-   - Automatische incasso: 1% extra, bovenop elk niveau.
-   - Een handmatige prijsafspraak gaat boven alles: vaste korting of vast
-     uurtarief, en dan niets erbovenop, ook geen incassokorting.
+   - Automatische incasso: 1% extra, altijd, ook op een kleine opdracht en
+     ook bovenop een prijsafspraak.
+   - Een handmatige prijsafspraak gaat boven het niveau: vaste korting of
+     vast uurtarief in plaats van de korting van het niveau.
+   - Partnervoordeel (niveau of afspraak) en incassovoordeel blijven apart,
+     want op de factuur zijn het twee regels op twee grootboekrekeningen.
    ------------------------------------------------------------------------- */
 
 export type Niveau = 'black_label' | 'brons' | 'zilver' | 'goud' | 'blue'
@@ -42,9 +45,9 @@ export const VOLGORDE: readonly Niveau[] = ['black_label', 'brons', 'zilver', 'g
  */
 export const NIVEAUS: readonly NiveauInstelling[] = [
   { niveau: 'black_label', naam: 'Black Label', vanafCents: 0, kortingHonderdsten: 0 },
-  { niveau: 'brons', naam: 'Brons', vanafCents: 1_000_000, kortingHonderdsten: 200 },
-  { niveau: 'zilver', naam: 'Zilver', vanafCents: 2_500_000, kortingHonderdsten: 500 },
-  { niveau: 'goud', naam: 'Goud', vanafCents: 7_500_000, kortingHonderdsten: 800 },
+  { niveau: 'brons', naam: 'Bronze', vanafCents: 1_000_000, kortingHonderdsten: 200 },
+  { niveau: 'zilver', naam: 'Silver', vanafCents: 2_500_000, kortingHonderdsten: 500 },
+  { niveau: 'goud', naam: 'Gold', vanafCents: 7_500_000, kortingHonderdsten: 800 },
   { niveau: 'blue', naam: 'Blue', vanafCents: 100_000_000, kortingHonderdsten: 1400 },
 ]
 
@@ -144,8 +147,12 @@ export type Korting = {
   /** Waar de korting vandaan komt. */
   bron: 'niveau' | 'afspraak'
   niveau: Niveau
-  /** Korting op eigen werk in honderdsten van een procent. */
+  /** Korting op eigen werk in honderdsten van een procent: partner- en incassovoordeel samen. */
   kortingHonderdsten: number
+  /** Het partnervoordeel: van het niveau, of van een afspraak met vaste korting. */
+  partnerHonderdsten: number
+  /** Het incassovoordeel: 1% bij automatische incasso, anders 0. */
+  incassoHonderdsten: number
   /** Bij een afspraak met vast uurtarief. */
   uurtariefCents: number | null
   /** Eén zin die uitlegt waar het getal vandaan komt. */
@@ -163,41 +170,47 @@ export function kortingVoor(klant: {
   niveaus?: readonly NiveauInstelling[]
 }): Korting {
   const { niveau, incasso, afspraak, dag, niveaus = NIVEAUS } = klant
+  const inc = incasso ? INCASSO_HONDERDSTEN : 0
+  const plusIncasso = incasso ? ', plus 1% voor automatische incasso' : ''
   if (afspraakGeldig(afspraak, dag)) {
     const tot = afspraak.geldigTot ? ` tot en met ${afspraak.geldigTot}` : ''
     if (afspraak.soort === 'vaste_korting') {
       return {
         bron: 'afspraak',
         niveau,
-        kortingHonderdsten: afspraak.kortingHonderdsten,
+        kortingHonderdsten: afspraak.kortingHonderdsten + inc,
+        partnerHonderdsten: afspraak.kortingHonderdsten,
+        incassoHonderdsten: inc,
         uurtariefCents: null,
-        uitleg: `Prijsafspraak: ${procent(afspraak.kortingHonderdsten)} op eigen werk${tot}. Gaat boven het klantniveau.`,
+        uitleg: `Prijsafspraak: ${procent(afspraak.kortingHonderdsten)} op eigen werk${tot}${plusIncasso}. Gaat boven het klantniveau.`,
       }
     }
     return {
       bron: 'afspraak',
       niveau,
-      kortingHonderdsten: 0,
+      kortingHonderdsten: inc,
+      partnerHonderdsten: 0,
+      incassoHonderdsten: inc,
       uurtariefCents: afspraak.uurtariefCents,
-      uitleg: `Prijsafspraak: vast uurtarief${tot}. Gaat boven het klantniveau.`,
+      uitleg: `Prijsafspraak: vast uurtarief${tot}${plusIncasso}. Gaat boven het klantniveau.`,
     }
   }
   const info = niveauInfo(niveau, niveaus)
-  const totaal = info.kortingHonderdsten + (incasso ? INCASSO_HONDERDSTEN : 0)
   return {
     bron: 'niveau',
     niveau,
-    kortingHonderdsten: totaal,
+    kortingHonderdsten: info.kortingHonderdsten + inc,
+    partnerHonderdsten: info.kortingHonderdsten,
+    incassoHonderdsten: inc,
     uurtariefCents: null,
-    uitleg: incasso
-      ? `${info.naam}: ${procent(info.kortingHonderdsten)}, plus 1% voor automatische incasso.`
-      : `${info.naam}: ${procent(info.kortingHonderdsten)} op eigen werk.`,
+    uitleg: `${info.naam}: ${procent(info.kortingHonderdsten)} op eigen werk${plusIncasso}.`,
   }
 }
 
 /**
  * De prijs per eenheid voor een klant, in centen. Korting alleen op eigen
- * werk; een vast uurtarief alleen op diensten per uur. Afgerond op hele
+ * werk; een vast uurtarief alleen op diensten per uur, met de incassokorting
+ * er nog af. Afgerond op hele
  * centen, zoals Moneybird rekent.
  */
 export function prijsVoorKlant(
@@ -206,7 +219,9 @@ export function prijsVoorKlant(
 ): number {
   if (!dienst.statusDiscount) return dienst.unitPriceCents
   if (korting.uurtariefCents !== null) {
-    return dienst.unit === 'hour' ? korting.uurtariefCents : dienst.unitPriceCents
+    // Het afgesproken uurtarief in plaats van de lijstprijs; de incassokorting komt er altijd af.
+    const basis = dienst.unit === 'hour' ? korting.uurtariefCents : dienst.unitPriceCents
+    return Math.round((basis * (10_000 - korting.incassoHonderdsten)) / 10_000)
   }
   return Math.round((dienst.unitPriceCents * (10_000 - korting.kortingHonderdsten)) / 10_000)
 }

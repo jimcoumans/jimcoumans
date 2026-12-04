@@ -6028,7 +6028,7 @@ END $jr_0079_klantniveau$;
 
 DO $jr_0080_klantniveau_instellingen$
 BEGIN
-  IF EXISTS (SELECT 1 FROM "drizzle"."__drizzle_migrations" WHERE hash = '5afabb6375edd238fb05878747e18e403a0f15aeb3af0c9e106a56ecbcce9ad6') THEN
+  IF EXISTS (SELECT 1 FROM "drizzle"."__drizzle_migrations" WHERE hash = 'dcdbddfba6cced6e62870fd7cc356a5f519f76a7ee3fd11722070d3a7942926f') THEN
     RAISE NOTICE 'Overgeslagen: 0080_klantniveau_instellingen stond er al.';
   ELSE
     CREATE TABLE "klant_niveau_instellingen" (
@@ -6067,9 +6067,9 @@ BEGIN
     -- De standaardniveaus (besluit december 2026). Aan te passen in Beheer → Klantniveaus.
     INSERT INTO "klant_niveau_instellingen" ("niveau", "naam", "vanaf_cents", "korting_honderdsten") VALUES
       ('black_label', 'Black Label', 0, 0),
-      ('brons', 'Brons', 1000000, 200),
-      ('zilver', 'Zilver', 2500000, 500),
-      ('goud', 'Goud', 7500000, 800),
+      ('brons', 'Bronze', 1000000, 200),
+      ('zilver', 'Silver', 2500000, 500),
+      ('goud', 'Gold', 7500000, 800),
       ('blue', 'Blue', 100000000, 1400)
     ON CONFLICT ("niveau") DO NOTHING;
 
@@ -6078,7 +6078,7 @@ BEGIN
     ALTER TABLE "klant_omzet" ENABLE ROW LEVEL SECURITY;
 
     INSERT INTO "drizzle"."__drizzle_migrations" ("hash", "created_at")
-    VALUES ('5afabb6375edd238fb05878747e18e403a0f15aeb3af0c9e106a56ecbcce9ad6', 1796372461550);
+    VALUES ('dcdbddfba6cced6e62870fd7cc356a5f519f76a7ee3fd11722070d3a7942926f', 1796372461550);
     RAISE NOTICE 'Toegepast: 0080_klantniveau_instellingen.';
   END IF;
 END $jr_0080_klantniveau_instellingen$;
@@ -6089,7 +6089,7 @@ END $jr_0080_klantniveau_instellingen$;
 
 DO $jr_0081_klantniveau_groep$
 BEGIN
-  IF EXISTS (SELECT 1 FROM "drizzle"."__drizzle_migrations" WHERE hash = '8e0b8981e876162dc948913ae18081bcab10e834df4d0cac393e62020764c6f8') THEN
+  IF EXISTS (SELECT 1 FROM "drizzle"."__drizzle_migrations" WHERE hash = '983210fdde7a0b48bbbdd6d6f8646d278388e37af2de166f3c455cb31bb68e3b') THEN
     RAISE NOTICE 'Overgeslagen: 0081_klantniveau_groep stond er al.';
   ELSE
     ALTER TABLE "organizations" ADD COLUMN "niveau_groep" uuid;
@@ -6114,19 +6114,19 @@ BEGIN
         'Een tegoed voor drukwerk, hosting of tools, geldig tot 31 december'
       ]),
       ('zilver'::klant_niveau, ARRAY[
-        'Alles van Brons',
+        'Alles van Bronze',
         'Twee keer per jaar een strategiesessie',
         'Voorrang in de planning bij spoedwerk',
         'Een groter tegoed voor drukwerk, hosting of tools'
       ]),
       ('goud'::klant_niveau, ARRAY[
-        'Alles van Zilver',
+        'Alles van Silver',
         'Elk kwartaal een strategiesessie met de eigenaren',
         'Eén workshop per jaar voor je team, op een onderwerp naar keuze',
         'Als eerste nieuwe diensten en tools proberen'
       ]),
       ('blue'::klant_niveau, ARRAY[
-        'Alles van Goud',
+        'Alles van Gold',
         'Blue blijf je, ook als je een jaar minder besteedt',
         'Een directe lijn met de eigenaren',
         'Elk jaar een strategiedag, bij jullie of bij ons'
@@ -6135,8 +6135,13 @@ BEGIN
     WHERE "klant_niveau_instellingen"."niveau" = v.niveau
       AND cardinality(coalesce("klant_niveau_instellingen"."voordelen", '{}')) = 0;
 
+
+    -- De namen in het Engels (besluit december 2026), zoals op de factuur: Gold-Partner. Alleen waar de oude standaardnaam nog staat.
+    UPDATE "klant_niveau_instellingen" SET "naam" = CASE "naam" WHEN 'Brons' THEN 'Bronze' WHEN 'Zilver' THEN 'Silver' WHEN 'Goud' THEN 'Gold' END
+    WHERE "naam" IN ('Brons', 'Zilver', 'Goud');
+
     INSERT INTO "drizzle"."__drizzle_migrations" ("hash", "created_at")
-    VALUES ('8e0b8981e876162dc948913ae18081bcab10e834df4d0cac393e62020764c6f8', 1796374438560);
+    VALUES ('983210fdde7a0b48bbbdd6d6f8646d278388e37af2de166f3c455cb31bb68e3b', 1796374438560);
     RAISE NOTICE 'Toegepast: 0081_klantniveau_groep.';
   END IF;
 END $jr_0081_klantniveau_groep$;

@@ -61,9 +61,9 @@ export async function KlantPrijzen({
             <div className="flex items-start gap-4">
               <div className="text-right">
                 <p className={`tabular text-[15px] ${p.korting.bron === 'afspraak' ? 'text-gray-400 line-through' : ''}`}>
-                  {procent(info.kortingHonderdsten + (p.incasso ? 100 : 0))}
+                  {procent(info.kortingHonderdsten)}
                 </p>
-                <p className="text-xs text-gray-500">op eigen werk</p>
+                <p className="text-xs text-gray-500">{p.incasso ? 'plus 1% incasso' : 'op eigen werk'}</p>
               </div>
               {beheerder && (
                 <Paneel
@@ -147,7 +147,7 @@ export async function KlantPrijzen({
         <div className="flex items-center justify-between gap-3 px-6 py-4">
           <div>
             <p className="text-[15px]">Automatische incasso</p>
-            <p className="mt-0.5 text-[13px] text-gray-600">1% extra korting. Zet uit na een storno.</p>
+            <p className="mt-0.5 text-[13px] text-gray-600">1% extra korting op alles, ook op een prijsafspraak. Zet uit na een storno.</p>
           </div>
           <Schakelaar aan={p.incasso} label="Automatische incasso" action={zetIncassoActie} velden={ids} />
         </div>
@@ -169,7 +169,7 @@ export async function KlantPrijzen({
               </p>
             ) : (
               <p className="mt-0.5 text-[13px] text-gray-600">
-                Een vaste korting of een vast uurtarief gaat boven het klantniveau en de incassokorting.
+                Een vaste korting of een vast uurtarief gaat boven het klantniveau. De incassokorting komt er altijd bij.
               </p>
             )}
           </div>
@@ -179,7 +179,7 @@ export async function KlantPrijzen({
                 knop={p.afspraak ? 'Aanpassen' : '+ Prijsafspraak'}
                 stijl="link"
                 titel="Prijsafspraak"
-                uitleg="Gaat boven het klantniveau en de incassokorting. Een vaste korting geldt op eigen werk; een vast uurtarief alleen op losse opdrachten waar we uren voor bijhouden."
+                uitleg="Gaat boven het klantniveau; de incassokorting komt er altijd bij. Een vaste korting geldt op eigen werk; een vast uurtarief alleen op losse opdrachten waar we uren voor bijhouden."
               >
                 <ActionForm action={bewaarAfspraakActie} submitLabel="Opslaan" resetOnSuccess={false} className="grid gap-4 sm:grid-cols-2">
                   <input type="hidden" name="organizationId" value={ids.organizationId} />

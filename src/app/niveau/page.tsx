@@ -51,6 +51,7 @@ export default async function NiveauPage() {
                   ? 'Een vast uurtarief voor losse opdrachten op uren, zoals met jullie afgesproken.'
                   : 'Een vaste korting, zoals met jullie afgesproken.'}{' '}
                 Die geldt in plaats van de korting van jullie niveau.
+                {p.incasso ? ' Omdat jullie via automatische incasso betalen, gaat er nog 1% af.' : ' Met automatische incasso gaat er nog 1% af.'}
               </p>
             </>
           ) : (
