@@ -32,7 +32,7 @@ import { listSubscriptions } from '@/lib/billing'
 import { oudContactpersonen } from '@/lib/vertrek'
 import { listBedrijfsnamen } from '@/lib/pijplijn'
 import { listContacts, gekoppeldeContacten, contactenOmTeKoppelen, listAccounts, listPartnersForOrganization, listActivePartners, listKinderen, listVestigingen, listConcurrenten, listDoelen, organizationStatusLabels, organizationStatusStyles } from '@/lib/crm'
-import { Contactpersonen, OokVerbonden, OudContactpersonen, Partners, Accounts, Bedrijfsgegevens } from '@/components/CrmSections'
+import { Contactpersonen, OokVerbonden, OudContactpersonen, Partners, Accounts, Bedrijfsgegevens, ContactenKort } from '@/components/CrmSections'
 import { Vestigingen, Concurrenten, Doelen } from '@/components/Bedrijfsprofiel'
 import { Tijdlijn } from '@/components/Tijdlijn'
 import { FormulierenTab } from '@/components/formulieren/FormulierenTab'
@@ -181,7 +181,6 @@ export default async function KlantPage({
   // Voor 1 januari 2027 de voorlopige indeling voor 2027, daarna het niveau van nu.
   const pasNiveau = prijzen ? (prijzen.gestart ? prijzen.niveau : prijzen.verwacht.niveau) : null
   const vandaag = new Date().toISOString().slice(0, 10)
-  const vast = contacten.find((c) => c.isPrimary)
   // Voor de kop: verlopen facturen. Moneybird wordt alleen gevraagd als het bedrijf gekoppeld is; dezelfde vraag als voor het budget.
   const mbVoorKop = moneybirdOphalen ? await moneybirdOphalen : null
   const mbKoppelingen = await contactenVan(klant.organization.id)
@@ -347,6 +346,7 @@ export default async function KlantPage({
 
         {tab === 'overzicht' && (
           <div className="space-y-8">
+            <ContactenKort contacts={contacten} organizationId={klant.organization.id} slug={slug} />
             <KlantreisBalk stand={klantreis} slug={slug} />
             <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white px-6 py-4 shadow-sm">
               <div>
@@ -366,7 +366,7 @@ export default async function KlantPage({
                 </select>
               </ActionForm>
             </section>
-            <section className="grid gap-4 sm:grid-cols-3">
+            <section className="grid gap-4 sm:grid-cols-2">
               <div className="rounded-xl bg-white p-6 shadow-sm">
                 <p className="text-xs text-gray-600">Budget per maand</p>
                 <p className="font-display tabular mt-1 text-2xl font-semibold tracking-tight">
@@ -382,15 +382,6 @@ export default async function KlantPage({
                   {volgende ? formatDate(volgende) : 'Geen'}
                 </p>
                 <p className="mt-1 text-xs text-gray-600">{volgende ? 'Factuur en budget gaan vanzelf' : 'Er loopt geen abonnement'}</p>
-              </div>
-              <div className="rounded-xl bg-white p-6 shadow-sm">
-                <p className="text-xs text-gray-600">Vaste contactpersoon</p>
-                <p className="font-display mt-1 truncate text-2xl font-semibold tracking-tight">
-                  {vast?.name ?? 'Nog niemand'}
-                </p>
-                <p className="mt-1 truncate text-xs text-gray-600">
-                  {vast ? [vast.jobTitle, vast.mobile ?? vast.phone ?? vast.email].filter(Boolean).join(' · ') : 'Kies er een bij Contacten'}
-                </p>
               </div>
             </section>
             {voorstellen.length > 0 && (

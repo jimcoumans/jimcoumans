@@ -1104,3 +1104,62 @@ export function Bedrijfsgegevens({
     </section>
   )
 }
+
+/**
+ * Contactpersonen in het kort, voor het overzicht van een bedrijf: wie, wat
+ * en hoe je ze bereikt, op één regel per persoon. Toevoegen kan hier meteen,
+ * met alleen wat je bij de hand hebt; de rest staat bij Contacten.
+ */
+export function ContactenKort({ contacts, organizationId, slug }: { contacts: Contact[]; organizationId: string; slug: string }) {
+  const lijst = [...contacts].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.name.localeCompare(b.name, 'nl'))
+  return (
+    <section className="rounded-xl bg-white shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 px-5 py-3">
+        <h2 className="text-[17px]">
+          Contactpersonen <span className="text-gray-500">{contacts.length > 0 ? contacts.length : ''}</span>
+        </h2>
+        <div className="flex items-center gap-4">
+          {contacts.length > 0 && <a href={`/beheer/klanten/${slug}?tab=contacten`} className="text-jr-link text-[13px] hover:underline">Alle gegevens</a>}
+          <Paneel knop="+ Contactpersoon" titel="Contactpersoon toevoegen" uitleg="Vul in wat je weet. Verjaardag, LinkedIn en notities vul je later aan bij Contacten." stijl={contacts.length === 0 ? 'primair' : 'rustig'}>
+            <ActionForm action={nieuweContactpersoon} submitLabel="Toevoegen" className="grid gap-4 sm:grid-cols-2">
+              <input type="hidden" name="organizationId" value={organizationId} />
+              <input type="hidden" name="slug" value={slug} />
+              <NaamVelden />
+              <Field label="Functie" name="functie" placeholder="Eigenaar" />
+              <Field label="E-mailadres" name="email" type="email" placeholder="marieke@voncken.nl" />
+              <Field label="Mobiel" name="mobiel" placeholder="06 12 34 56 78" />
+              <Field label="Telefoon" name="telefoon" placeholder="043 601 22 38" />
+              <Check label="Dit is de vaste contactpersoon" name="vast" defaultChecked={contacts.length === 0} />
+              <Check label="Ontvangt de facturen" name="facturen" />
+            </ActionForm>
+          </Paneel>
+        </div>
+      </div>
+      {lijst.length === 0 ? (
+        <p className="px-5 py-4 text-sm text-gray-600">Nog geen contactpersoon. Voeg toe wie je belt.</p>
+      ) : (
+        <ul className="divide-y divide-gray-100">
+          {lijst.map((c) => {
+            const tel = c.mobile || c.phone
+            return (
+              <li key={c.id} className="grid gap-x-6 gap-y-0.5 px-5 py-2.5 text-sm sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.4fr)] sm:items-center">
+                <p className="min-w-0 truncate">
+                  <span className="text-[15px]">{c.name}</span>
+                  {c.jobTitle && <span className="text-gray-600"> · {c.jobTitle}</span>}
+                  {c.isPrimary && <span className="ml-2 rounded-full bg-jr-lightblue px-2 py-0.5 text-[11px] text-jr-deepblue">vast</span>}
+                  {c.receivesInvoices && <span className="ml-1.5 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] text-gray-700">facturen</span>}
+                </p>
+                <p className="tabular min-w-0 truncate">
+                  {tel ? <a href={`tel:${tel.replace(/\s+/g, '')}`} className="text-jr-link hover:underline">{tel}</a> : <span className="text-gray-400">geen telefoon</span>}
+                </p>
+                <p className="min-w-0 truncate">
+                  {c.email ? <a href={`mailto:${c.email}`} className="text-jr-link hover:underline">{c.email}</a> : <span className="text-gray-400">geen e-mail</span>}
+                </p>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </section>
+  )
+}
