@@ -1281,3 +1281,24 @@ export async function filterKlantIds(filter: KlantFilter): Promise<string[] | nu
 
   return rijen.map((r) => r.id)
 }
+
+/**
+ * Het aantal actieve contactpersonen per bedrijf, voor de bedrijvenlijst:
+ * wie er hoort (hoofdbedrijf) plus wie er via een lopende koppeling bij
+ * hoort, elke persoon één keer. Een bedrijf zonder contactpersoon staat er
+ * niet in (dus 0).
+ */
+export async function contactAantallen(): Promise<Map<string, number>> {
+  const rijen = await db.execute<{ id: string; aantal: string }>(sql`
+    SELECT org AS id, COUNT(DISTINCT contact) AS aantal FROM (
+      SELECT ${contacts.organizationId} AS org, ${contacts.id} AS contact
+        FROM ${contacts}
+       WHERE ${contacts.organizationId} IS NOT NULL AND ${contacts.active} AND ${contacts.samengevoegdIn} IS NULL
+      UNION ALL
+      SELECT ${contactOrganizations.organizationId}, ${contactOrganizations.contactId}
+        FROM ${contactOrganizations}
+        JOIN ${contacts} ON ${contacts.id} = ${contactOrganizations.contactId}
+       WHERE ${contactOrganizations.endedOn} IS NULL AND ${contacts.active} AND ${contacts.samengevoegdIn} IS NULL
+    ) k GROUP BY org`)
+  return new Map(rijen.map((r) => [r.id, Number(r.aantal)]))
+}
