@@ -147,6 +147,9 @@ function leesContact(
       hobbies: tekst(formData, 'hobbies') || null,
       isPrimary: formData.get('vast') === 'on',
       receivesInvoices: formData.get('facturen') === 'on',
+      // Alleen de formulieren met het vinkje sturen 'eigenaarVeld' mee. Bij de
+      // rest (partners) blijft de waarde dan staan in plaats van te verdwijnen.
+      isEigenaar: formData.has('eigenaarVeld') ? formData.get('eigenaar') === 'on' : undefined,
       notes: tekst(formData, 'notities') || null,
     },
   }

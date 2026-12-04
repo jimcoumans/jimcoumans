@@ -240,6 +240,8 @@ export type NewContact = {
   linkedinUrl?: string | null
   isPrimary?: boolean
   receivesInvoices?: boolean
+  /** Ontbreekt het, dan blijft de huidige waarde staan. */
+  isEigenaar?: boolean
   notes?: string | null
 }
 
@@ -305,6 +307,7 @@ export async function createContact(input: NewContact, uitvoerder: Uitvoerder = 
         linkedinUrl: input.linkedinUrl ?? null,
         isPrimary: input.isPrimary ?? false,
         receivesInvoices: input.receivesInvoices ?? false,
+        isEigenaar: input.isEigenaar ?? false,
         notes: input.notes ?? null,
       })
       .returning()
@@ -398,6 +401,7 @@ export async function updateContact(
         linkedinUrl: patch.linkedinUrl ?? null,
         isPrimary: patch.isPrimary ?? false,
         receivesInvoices: patch.receivesInvoices ?? false,
+        ...(patch.isEigenaar !== undefined && { isEigenaar: patch.isEigenaar }),
         notes: patch.notes ?? null,
         updatedAt: new Date(),
       })

@@ -312,6 +312,7 @@ export function Contactpersonen({
         </div>
         <Check label="Dit is de vaste contactpersoon" name="vast" hint="De vorige vaste contactpersoon verliest die rol." />
         <Check label="Ontvangt de facturen" name="facturen" />
+        <EigenaarVinkje />
       </ActionForm>
     </Paneel>
   )
@@ -345,8 +346,9 @@ export function Contactpersonen({
                     <p className="truncate text-sm text-gray-600">
                       {[c.jobTitle, c.department].filter(Boolean).join(' · ') || 'Functie onbekend'}
                     </p>
-                    {(c.isPrimary || c.receivesInvoices) && (
+                    {(c.isPrimary || c.receivesInvoices || c.isEigenaar) && (
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {c.isEigenaar && <span className="rounded-full bg-jr-black px-2 py-0.5 text-xs text-white">Eigenaar</span>}
                         {c.isPrimary && (
                           <span className="bg-jr-lightblue text-jr-deepblue rounded-full px-2 py-0.5 text-xs">Vaste contactpersoon</span>
                         )}
@@ -375,6 +377,7 @@ export function Contactpersonen({
                       </div>
                       <Check label="Dit is de vaste contactpersoon" name="vast" defaultChecked={c.isPrimary} />
                       <Check label="Ontvangt de facturen" name="facturen" defaultChecked={c.receivesInvoices} />
+                      <EigenaarVinkje aan={c.isEigenaar} />
                       <Persoonlijk c={c} />
                     </ActionForm>
 
@@ -1131,6 +1134,7 @@ export function ContactenKort({ contacts, organizationId, slug }: { contacts: Co
               <Field label="Telefoon" name="telefoon" placeholder="043 601 22 38" />
               <Check label="Dit is de vaste contactpersoon" name="vast" defaultChecked={contacts.length === 0} />
               <Check label="Ontvangt de facturen" name="facturen" />
+              <EigenaarVinkje />
             </ActionForm>
           </Paneel>
         </div>
@@ -1146,6 +1150,7 @@ export function ContactenKort({ contacts, organizationId, slug }: { contacts: Co
                 <p className="min-w-0 truncate">
                   <span className="text-[15px]">{c.name}</span>
                   {c.jobTitle && <span className="text-gray-600"> · {c.jobTitle}</span>}
+                  {c.isEigenaar && <span className="ml-2 rounded-full bg-jr-black px-2 py-0.5 text-[11px] text-white">eigenaar</span>}
                   {c.isPrimary && <span className="ml-2 rounded-full bg-jr-lightblue px-2 py-0.5 text-[11px] text-jr-deepblue">vast</span>}
                   {c.receivesInvoices && <span className="ml-1.5 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] text-gray-700">facturen</span>}
                 </p>
@@ -1161,5 +1166,18 @@ export function ContactenKort({ contacts, organizationId, slug }: { contacts: Co
         </ul>
       )}
     </section>
+  )
+}
+
+/**
+ * Het vinkje Eigenaar, met een verborgen veld erbij. Dat laat de actie weten
+ * dat het vinkje op het scherm stond: een uitgevinkt vakje stuurt niets mee.
+ */
+function EigenaarVinkje({ aan = false }: { aan?: boolean }) {
+  return (
+    <>
+      <input type="hidden" name="eigenaarVeld" value="1" />
+      <Check label="Eigenaar of mede-eigenaar" name="eigenaar" defaultChecked={aan} />
+    </>
   )
 }

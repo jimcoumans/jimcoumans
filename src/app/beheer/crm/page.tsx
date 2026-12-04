@@ -41,7 +41,7 @@ export const maxDuration = 26
 export default async function CrmPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; soort?: string }>
+  searchParams: Promise<{ q?: string; soort?: string; eigenaar?: string }>
 }) {
   const user = await getSessionUser()
   if (!user) redirect('/login')
@@ -50,6 +50,7 @@ export default async function CrmPage({
   const params = await searchParams
   const zoek = (params.q ?? '').trim()
   const soort = (params.soort ?? '').trim()
+  const alleenEigenaren = params.eigenaar === '1'
 
   // Zonder soortfilter, om de tellers per label te kunnen laten zien: die
   // moeten blijven staan als je op een van de labels klikt, anders kun je
@@ -58,16 +59,18 @@ export default async function CrmPage({
   // uit het geheugen in plaats van opnieuw over de oceaan.
   const [alle, bedrijven] = await Promise.all([metGeheugen(`crm:${zoek}`, () => listCrmPersonen({ zoek })), listBedrijfsnamen()])
   const telling = telPerSoort(alle)
-  const mensen = soort === '' ? alle : alle.filter((m) => m.soort === soort)
+  const eigenaren = alle.filter((m) => m.isEigenaar).length
+  const mensen = alle.filter((m) => (soort === '' || m.soort === soort) && (!alleenEigenaren || m.isEigenaar))
 
   const metVerjaardag = mensen.filter((m) => m.birthDay !== null && m.birthMonth !== null)
   const zonderGegevens = mensen.filter((m) => !m.email && !m.telefoon)
 
   /** Bouwt een link die de andere filters laat staan. */
-  function link(nieuweSoort: string): string {
+  function link(nieuweSoort: string, eigenaar = alleenEigenaren): string {
     const q = new URLSearchParams()
     if (zoek !== '') q.set('q', zoek)
     if (nieuweSoort !== '') q.set('soort', nieuweSoort)
+    if (eigenaar) q.set('eigenaar', '1')
     const s = q.toString()
     return s === '' ? '/beheer/crm' : `/beheer/crm?${s}`
   }
@@ -130,8 +133,9 @@ export default async function CrmPage({
 
       {/* Een gewoon formulier met GET: dan staat de zoekterm in de URL en kun
           je een zoekresultaat bewaren of doorsturen. Zoekt tijdens het typen. */}
-      <FilterBalk className="mb-3 flex items-center gap-2" wisHref={zoek !== '' || soort !== '' ? '/beheer/crm' : null}>
+      <FilterBalk className="mb-3 flex items-center gap-2" wisHref={zoek !== '' || soort !== '' || alleenEigenaren ? '/beheer/crm' : null}>
         {soort !== '' && <input type="hidden" name="soort" value={soort} />}
+        {alleenEigenaren && <input type="hidden" name="eigenaar" value="1" />}
         <div className="w-full sm:max-w-md">
           <Zoekveld naam="q" waarde={zoek} placeholder="Zoek op naam, bedrijf, mail of functie" breed />
         </div>
@@ -159,6 +163,18 @@ export default async function CrmPage({
             {SOORT_LABELS[s]} {telling[s]}
           </a>
         ))}
+        {/* Los van de labels: eigenaren van klanten, prospects of netwerk. */}
+        {eigenaren > 0 && (
+          <a
+            href={link(soort, !alleenEigenaren)}
+            aria-pressed={alleenEigenaren}
+            className={`shrink-0 rounded-full px-3.5 py-1.5 text-sm whitespace-nowrap sm:ml-2 ${
+              alleenEigenaren ? 'bg-jr-black text-white' : 'bg-white text-gray-700 shadow-sm ring-1 ring-gray-300 hover:bg-gray-100'
+            }`}
+          >
+            {alleenEigenaren ? '✓ ' : ''}Eigenaren {eigenaren}
+          </a>
+        )}
       </div>
 
       {zonderGegevens.length > 0 && (
@@ -171,7 +187,7 @@ export default async function CrmPage({
       {mensen.length === 0 ? (
         <div className="rounded-xl bg-white p-8 text-center shadow-sm">
           <p className="text-sm text-gray-600">
-            {zoek === '' && soort === ''
+            {zoek === '' && soort === '' && !alleenEigenaren
               ? 'Nog niemand in het adresboek. Voeg iemand toe met de knop rechtsboven.'
               : 'Niets gevonden. Probeer een andere zoekterm of een ander label.'}
           </p>
@@ -195,6 +211,7 @@ export default async function CrmPage({
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[16px] font-medium sm:text-[15px]">
                             {m.naam}
+                            {m.isEigenaar && <span className="ml-2 rounded-full bg-jr-black px-1.5 py-px text-[11px] font-normal text-white">eigenaar</span>}
                             {m.isPrimary && <span className="text-jr-link ml-2 text-xs font-normal">Vast aanspreekpunt</span>}
                             {!m.actief && <span className="ml-2 text-xs font-normal text-gray-500">Niet meer actief</span>}
                           </span>

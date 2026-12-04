@@ -6319,3 +6319,23 @@ BEGIN
   END IF;
 END $jr_0085_omzet_correcties$;
 
+-- ---------------------------------------------------------------------------
+-- 0086_eigenaar
+-- ---------------------------------------------------------------------------
+
+DO $jr_0086_eigenaar$
+BEGIN
+  IF EXISTS (SELECT 1 FROM "drizzle"."__drizzle_migrations" WHERE hash = '195d6770b75213e5a4a12545f941d1535a53d2c132ac1d516e475a71746c2002') THEN
+    RAISE NOTICE 'Overgeslagen: 0086_eigenaar stond er al.';
+  ELSE
+    ALTER TABLE "contacts" ADD COLUMN "is_eigenaar" boolean DEFAULT false NOT NULL;
+
+    -- Wie nu al "eigenaar", "owner" of "DGA" in zijn functie heeft staan, krijgt het vinkje meteen.
+    UPDATE "contacts" SET "is_eigenaar" = true WHERE "job_title" ~* '(eigena|owner|\mdga\M|grootaandeelhouder)';
+
+    INSERT INTO "drizzle"."__drizzle_migrations" ("hash", "created_at")
+    VALUES ('195d6770b75213e5a4a12545f941d1535a53d2c132ac1d516e475a71746c2002', 1796396742124);
+    RAISE NOTICE 'Toegepast: 0086_eigenaar.';
+  END IF;
+END $jr_0086_eigenaar$;
+

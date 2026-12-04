@@ -106,6 +106,8 @@ export type CrmPersoon = {
   birthYear: number | null
   /** De vaste contactpersoon bij die klant of partner. */
   isPrimary: boolean
+  /** (Mede-)eigenaar van het bedrijf waar hij werkt. */
+  isEigenaar: boolean
   actief: boolean
   /** Soort partner, alleen gevuld bij een partnercontact. */
   partnerType: PartnerType | null
@@ -234,6 +236,7 @@ export async function listCrmPersonen(filter: CrmFilter = {}): Promise<CrmPersoo
       birthMonth: r.contact.birthMonth,
       birthYear: r.contact.birthYear,
       isPrimary: r.contact.isPrimary,
+      isEigenaar: r.contact.isEigenaar,
       actief: r.contact.active,
       partnerType: null,
     })
@@ -256,6 +259,7 @@ export async function listCrmPersonen(filter: CrmFilter = {}): Promise<CrmPersoo
       birthMonth: r.contact.birthMonth,
       birthYear: r.contact.birthYear,
       isPrimary: r.contact.isPrimary,
+      isEigenaar: r.contact.isEigenaar,
       actief: r.contact.active && r.partner.active,
       partnerType: r.partner.type,
     })
@@ -279,6 +283,7 @@ export async function listCrmPersonen(filter: CrmFilter = {}): Promise<CrmPersoo
       birthMonth: c.birthMonth,
       birthYear: c.birthYear,
       isPrimary: false,
+      isEigenaar: c.isEigenaar,
       actief: c.active,
       partnerType: null,
     })
@@ -302,6 +307,7 @@ export async function listCrmPersonen(filter: CrmFilter = {}): Promise<CrmPersoo
       birthMonth: u.birthMonth,
       birthYear: u.birthYear,
       isPrimary: false,
+      isEigenaar: false,
       // Uit dienst is niet weg: je wilt een oud-collega kunnen terugvinden.
       actief: u.endedOn === null || u.endedOn > new Date(),
       partnerType: null,
