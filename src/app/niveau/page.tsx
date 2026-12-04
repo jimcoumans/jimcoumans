@@ -48,7 +48,7 @@ export default async function NiveauPage() {
               </p>
               <p className="mt-2 text-sm text-gray-600">
                 {p.korting.uurtariefCents !== null
-                  ? 'Een vast uurtarief, zoals met jullie afgesproken.'
+                  ? 'Een vast uurtarief voor losse opdrachten op uren, zoals met jullie afgesproken.'
                   : 'Een vaste korting, zoals met jullie afgesproken.'}{' '}
                 Die geldt in plaats van de korting van jullie niveau.
               </p>
@@ -65,6 +65,12 @@ export default async function NiveauPage() {
           <p className="mt-4 text-sm text-gray-600">
             Op alles wat wij zelf maken en doen. Niet op advertentiebudget, licenties, drukwerk en hosting.
           </p>
+          {p.groep && (
+            <p className="mt-2 text-sm text-gray-600">
+              Jullie tellen samen met {p.groep.leden.filter((l) => l.id !== organizationId).map((l) => l.naam).join(', ')}: de
+              besteding telt op en jullie hebben hetzelfde niveau.
+            </p>
+          )}
         </div>
       </section>
 

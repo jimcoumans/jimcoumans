@@ -531,9 +531,17 @@ export const organizations = pgTable(
      * met wat er niet mee kon. Zo raakt er bij samenvoegen niets kwijt.
      */
     samengevoegdIn: uuid('samengevoegd_in').references((): AnyPgColumn => organizations.id, { onDelete: 'set null' }),
+    /**
+     * Voor het klantniveau één groep met een ander bedrijf, het hoofd van de
+     * groep (zoals een hotel en een restaurant van dezelfde eigenaar). De
+     * omzet telt samen en alle bedrijven in de groep krijgen hetzelfde niveau.
+     */
+    niveauGroep: uuid('niveau_groep').references((): AnyPgColumn => organizations.id, { onDelete: 'set null' }),
   },
   (t) => [
     check('organization_niet_in_zichzelf', sql`${t.samengevoegdIn} IS NULL OR ${t.samengevoegdIn} <> ${t.id}`),
+    check('organization_groep_niet_zichzelf', sql`${t.niveauGroep} IS NULL OR ${t.niveauGroep} <> ${t.id}`),
+    index('organizations_niveau_groep_idx').on(t.niveauGroep),
     uniqueIndex('organizations_slug_idx').on(t.slug),
     uniqueIndex('organizations_clickup_idx').on(t.clickupCompanyId),
     index('organizations_status_idx').on(t.status),

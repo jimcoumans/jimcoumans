@@ -13,6 +13,7 @@ import {
   verwijderAfspraak,
   werkOmzetBij,
   zetIncasso,
+  zetNiveauGroep,
   zetNiveauHandmatig,
 } from '@/lib/klantniveau-db'
 import { VOLGORDE, type Niveau } from '@/lib/klantniveau'
@@ -139,4 +140,15 @@ export async function zetNiveauActie(formData: FormData): Promise<ActionResult> 
   if (!VOLGORDE.includes(keuze as Niveau)) return { ok: false, error: 'Kies een niveau.' }
   return veilig(`/beheer/klanten/${k.data.slug}`, () =>
     zetNiveauHandmatig(k.data.organizationId, jaar, keuze as Niveau, String(formData.get('reden') ?? '')))
+}
+
+/** Zet een bedrijf voor het klantniveau in een groep met een ander bedrijf, of haalt het eruit. */
+export async function zetGroepActie(formData: FormData): Promise<ActionResult> {
+  if (!(await alsBeheerder())) return { ok: false, error: 'Alleen een beheerder stelt een groep in.' }
+  const k = klant.safeParse({ organizationId: formData.get('organizationId'), slug: formData.get('slug') })
+  if (!k.success) return { ok: false, error: 'Onbekende klant.' }
+  const keuze = String(formData.get('hoofd') ?? '')
+  const hoofd = keuze === '' ? null : z.uuid().safeParse(keuze)
+  if (hoofd && !hoofd.success) return { ok: false, error: 'Kies een bedrijf.' }
+  return veilig(`/beheer/klanten/${k.data.slug}`, () => zetNiveauGroep(k.data.organizationId, hoofd ? hoofd.data : null))
 }

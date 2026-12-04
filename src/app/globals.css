@@ -159,6 +159,8 @@ button.border {
   animation: jr-pas 18s ease-in-out infinite alternate;
 }
 /* Per klantniveau hetzelfde doek in een andere kleur (zie public/wallet). */
+/* Blauw in de tinten van de huisstijl (#003967 tot #E2EBF3). */
+.jr-pas[data-kleur='blue'] .jr-pas-verloop { background-image: url('/wallet/doek-blue.jpg'); background-color: #0857c3; }
 .jr-pas[data-kleur='wit'] .jr-pas-verloop { background-image: url('/wallet/doek-wit.jpg'); background-color: #dde1e6; }
 .jr-pas[data-kleur='zwart'] .jr-pas-verloop { background-image: url('/wallet/doek-zwart.jpg'); background-color: #111; }
 .jr-pas[data-kleur='brons'] .jr-pas-verloop { background-image: url('/wallet/doek-brons.jpg'); background-color: #6b3f1f; }

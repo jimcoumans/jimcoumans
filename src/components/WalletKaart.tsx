@@ -28,6 +28,7 @@ export function WalletKaart({
   kleur = 'blue',
   niveau,
   compact = false,
+  klein = false,
 }: {
   organisatie: string
   /** Voor schermlezers; niet op de pas zelf. */
@@ -44,6 +45,8 @@ export function WalletKaart({
   niveau?: string
   /** Klein, voor een overzicht: alleen beeldmerk en het grote woord. */
   compact?: boolean
+  /** Klein, voor rechtsboven op een pagina: naam, beeldmerk, label en bedrag. */
+  klein?: boolean
 }) {
   const licht = LICHT.has(kleur)
   const kaart = useRef<HTMLDivElement>(null)
@@ -89,7 +92,7 @@ export function WalletKaart({
         role="img"
         aria-label={`${walletNaam}: ${saldo}${ondertitel ? `, ${ondertitel}` : ''}. ${organisatie}`}
         data-kleur={kleur}
-        className={`jr-pas relative aspect-[1.586/1] w-full max-w-[420px] select-none overflow-hidden rounded-[18px] ${licht ? 'text-[#1C1C1E]' : 'text-white'} shadow-[0_24px_60px_-18px_rgba(0,0,0,0.45)] transition-transform duration-300 ease-out [transform:rotateX(var(--rx,0deg))_rotateY(var(--ry,0deg))] [transform-style:preserve-3d]`}
+        className={`jr-pas relative aspect-[1.586/1] w-full ${klein ? 'max-w-[280px] rounded-[14px]' : 'max-w-[420px]'} select-none overflow-hidden ${klein ? '' : 'rounded-[18px]'} ${licht ? 'text-[#1C1C1E]' : 'text-white'} shadow-[0_24px_60px_-18px_rgba(0,0,0,0.45)] transition-transform duration-300 ease-out [transform:rotateX(var(--rx,0deg))_rotateY(var(--ry,0deg))] [transform-style:preserve-3d]`}
       >
         {/* De stijl van het James Robinson-doek: zilverblauw, donkere vormen en korrel. */}
         <div aria-hidden className="jr-pas-verloop absolute inset-0" />
@@ -100,9 +103,24 @@ export function WalletKaart({
         {/* De glans die de wijzer volgt. */}
         <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_var(--gx,50%)_var(--gy,30%),rgba(255,255,255,0.28),transparent_45%)] mix-blend-soft-light" />
         {/* Glazen rand. */}
-        <div aria-hidden className={`pointer-events-none absolute inset-0 rounded-[18px] ring-1 ring-inset ${licht ? 'ring-black/10' : 'ring-white/25'}`} />
+        <div aria-hidden className={`pointer-events-none absolute inset-0 ${klein ? 'rounded-[14px]' : 'rounded-[18px]'} ring-1 ring-inset ${licht ? 'ring-black/10' : 'ring-white/25'}`} />
 
-        {compact ? (
+        {klein ? (
+          <div className="relative h-full p-4 text-left">
+            <div className="flex items-start justify-between gap-2">
+              <span className="text-[12px] leading-none tracking-tight">
+                James Robinson
+                <span className={`ml-1.5 text-[11px] ${licht ? 'text-black/60' : 'text-white/70'}`}>{niveau || 'Wallet'}</span>
+              </span>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={licht ? '/wallet/beeldmerk-donker.png' : '/wallet/beeldmerk-wit.png'} alt="" className="h-6 w-auto" />
+            </div>
+            <div className="absolute bottom-4 left-4 right-4">
+              <p className={`text-[11px] ${licht ? 'text-black/65' : 'text-white/75'}`}>{label}</p>
+              <p className={`tabular mt-1 text-[28px] font-normal leading-none tracking-[-0.02em] ${negatief ? (licht ? 'text-[#B3261E]' : 'text-[#FFD0CC]') : ''}`}>{saldo}</p>
+            </div>
+          </div>
+        ) : compact ? (
           <div className="relative h-full p-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={licht ? '/wallet/beeldmerk-donker.png' : '/wallet/beeldmerk-wit.png'} alt="" className="absolute right-3 top-3 h-5 w-auto" />

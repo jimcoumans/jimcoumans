@@ -120,3 +120,41 @@ test('niveau-instellingen: aanpassen, en de drempels moeten oplopen', { skip: zo
     await kn.bewaarNiveauInstelling('brons', { naam: brons.naam, vanafCents: brons.vanafCents, kortingHonderdsten: brons.kortingHonderdsten, voordelen: brons.voordelen ?? [] }, null)
   }
 })
+
+test('een groep telt samen: hotel en restaurant van dezelfde eigenaar krijgen één niveau', { skip: zonderDb && 'geen DATABASE_URL' }, async () => {
+  const { db, schema, kn } = await modules()
+  const [hotel, restaurant, los] = await db.insert(schema.organizations).values([
+    { slug: `groep-hotel-${t}`, name: 'Groephotel', moneybirdContactId: contact(5) },
+    { slug: `groep-restaurant-${t}`, name: 'Groeprestaurant', moneybirdContactId: contact(6) },
+    { slug: `groep-los-${t}`, name: 'Losse zaak', moneybirdContactId: contact(7) },
+  ]).returning({ id: schema.organizations.id })
+  ids.push(hotel!.id, restaurant!.id, los!.id)
+
+  // Elk apart Zilver (50k en 30k), samen 80k: Goud.
+  await kn.werkOmzetBij(2030, { grootboeken, facturen: [
+    factuur(contact(5), '2030-03-01', '50000.0'),
+    factuur(contact(6), '2030-03-01', '30000.0'),
+    factuur(contact(7), '2030-03-01', '40000.0'),
+  ] })
+  await kn.werkOmzetBij(2031, { grootboeken, facturen: [factuur(contact(5), '2031-03-01', '1000.0'), factuur(contact(6), '2031-03-01', '500.0')] })
+
+  await kn.zetNiveauGroep(restaurant!.id, hotel!.id)
+  await assert.rejects(kn.zetNiveauGroep(hotel!.id, los!.id), /hoofd van een groep/)
+  await assert.rejects(kn.zetNiveauGroep(los!.id, restaurant!.id), /al bij een groep/)
+
+  await kn.berekenNiveaus(2031)
+  const r = await kn.klantPrijzen(restaurant!.id, winter('2031-06-01'))
+  const h = await kn.klantPrijzen(hotel!.id, winter('2031-06-01'))
+  const l = await kn.klantPrijzen(los!.id, winter('2031-06-01'))
+  assert.equal(r.berekening?.basisOmzetCents, 8_000_000)
+  assert.equal(r.niveau, 'goud')
+  assert.equal(h.niveau, 'goud')
+  assert.equal(l.niveau, 'zilver')
+  assert.equal(l.berekening?.basisOmzetCents, 4_000_000)
+  assert.equal(r.omzetDitJaar?.omzetCents, 150_000) // de balk telt de groep
+  assert.deepEqual(r.groep?.leden.map((x) => x.naam), ['Groephotel', 'Groeprestaurant'])
+  assert.equal(l.groep, null)
+
+  await kn.zetNiveauGroep(restaurant!.id, null)
+  assert.equal((await kn.klantPrijzen(restaurant!.id, winter('2031-06-01'))).groep, null)
+})

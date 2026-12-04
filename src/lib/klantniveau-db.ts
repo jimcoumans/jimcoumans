@@ -11,7 +11,7 @@
    - Tot die berekening er is, ziet een klant zijn niveau van het jaar ervoor.
    ------------------------------------------------------------------------- */
 
-import { and, desc, eq, isNotNull, isNull, lt, lte, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm'
 import { db } from '@/db'
 import { klantNiveauInstellingen, klantNiveaus, klantOmzet, organizations, prijsafspraken } from '@/db/schema'
 import {
@@ -104,6 +104,23 @@ async function gekoppeldeBedrijven() {
     .where(and(isNotNull(organizations.moneybirdContactId), isNull(organizations.samengevoegdIn)))
 }
 
+/**
+ * Groepen voor het klantniveau: van elk bedrijf in een groep het hoofd.
+ * Een bedrijf zonder groep is zijn eigen hoofd en staat er niet in.
+ */
+async function groepshoofden(): Promise<Map<string, string>> {
+  const rijen = await db
+    .select({ id: organizations.id, hoofd: organizations.niveauGroep })
+    .from(organizations)
+    .where(and(isNotNull(organizations.niveauGroep), isNull(organizations.samengevoegdIn)))
+  const hoofd = new Map<string, string>()
+  for (const r of rijen) {
+    hoofd.set(r.id, r.hoofd!)
+    hoofd.set(r.hoofd!, r.hoofd!)
+  }
+  return hoofd
+}
+
 /** Werkt de omzet van één jaar bij, uit Moneybird. Voor de balk, en als basis voor het niveau van het jaar erna. */
 export async function werkOmzetBij(jaar: number, bron: Bron | null = null): Promise<number> {
   if (!Number.isInteger(jaar) || jaar < EERSTE_JAAR || jaar > 2100) throw new KlantniveauFout('Kies een geldig jaar.')
@@ -146,20 +163,26 @@ export async function berekenNiveaus(
   const jaren = await opgehaaldeJaren()
   if (!jaren.has(jaar - 1)) throw new KlantniveauFout(`De omzet van ${jaar - 1} is nog niet opgehaald.`)
 
+  // Omzet telt per groep: bedrijven van dezelfde eigenaar krijgen samen één niveau.
+  const hoofd = await groepshoofden()
+  const groep = (id: string) => hoofd.get(id) ?? id
   const omzetRijen = await db.select().from(klantOmzet).where(lt(klantOmzet.jaar, jaar))
   const basis = new Map<string, number>()
   const totaal = new Map<string, number>()
   for (const r of omzetRijen) {
-    if (r.jaar === jaar - 1) basis.set(r.organizationId, r.omzetCents)
-    totaal.set(r.organizationId, (totaal.get(r.organizationId) ?? 0) + r.omzetCents)
+    const g = groep(r.organizationId)
+    if (r.jaar === jaar - 1) basis.set(g, (basis.get(g) ?? 0) + r.omzetCents)
+    totaal.set(g, (totaal.get(g) ?? 0) + r.omzetCents)
   }
   const niveaus = await leesNiveaus()
-  const bedrijven = await gekoppeldeBedrijven()
+  // Elk bedrijf met Moneybird, plus de bedrijven in een groep: die tellen mee, ook zonder eigen facturen.
+  const gekoppeld = (await gekoppeldeBedrijven()).map((b) => b.id)
+  const bedrijven = [...new Set([...gekoppeld, ...hoofd.keys()])].map((id) => ({ id }))
 
-  // Blue blijft: wie het ooit was, houdt het.
+  // Blue blijft: wie het ooit was, houdt het. Voor een groep: als één bedrijf het was.
   const blue = new Set(
     (await db.select({ id: klantNiveaus.organizationId }).from(klantNiveaus)
-      .where(and(eq(klantNiveaus.niveau, 'blue'), lt(klantNiveaus.jaar, jaar)))).map((r) => r.id),
+      .where(and(eq(klantNiveaus.niveau, 'blue'), lt(klantNiveaus.jaar, jaar)))).map((r) => groep(r.id)),
   )
   const bestaand = new Map(
     (await db.select().from(klantNiveaus).where(eq(klantNiveaus.jaar, jaar))).map((r) => [r.organizationId, r]),
@@ -167,10 +190,11 @@ export async function berekenNiveaus(
 
   const perNiveau: Record<Niveau, number> = { black_label: 0, brons: 0, zilver: 0, goud: 0, blue: 0 }
   for (const b of bedrijven) {
-    const basisCents = basis.get(b.id) ?? 0
-    const totaalCents = Math.max(basisCents, totaal.get(b.id) ?? 0)
+    const g = groep(b.id)
+    const basisCents = basis.get(g) ?? 0
+    const totaalCents = Math.max(basisCents, totaal.get(g) ?? 0)
     const oud = bestaand.get(b.id)
-    let niveau: Niveau = blue.has(b.id) ? 'blue' : niveauVoor(basisCents, totaalCents, niveaus)
+    let niveau: Niveau = blue.has(g) ? 'blue' : niveauVoor(basisCents, totaalCents, niveaus)
     if (oud?.handmatig) niveau = oud.niveau
     else if (oud && opties.alleenOmhoog && VOLGORDE.indexOf(oud.niveau) > VOLGORDE.indexOf(niveau)) niveau = oud.niveau
     perNiveau[niveau]++
@@ -260,8 +284,10 @@ export type KlantPrijzen = {
     handmatig: boolean
     reden: string | null
   } | null
-  /** De omzet tot nu toe in dit jaar, voor de balk; null als die nog niet is opgehaald. */
+  /** De omzet tot nu toe in dit jaar, voor de balk (van de hele groep); null als die nog niet is opgehaald. */
   omzetDitJaar: { omzetCents: number; bijgewerktOp: Date } | null
+  /** De groep waarmee dit bedrijf samen telt, of null. */
+  groep: { hoofdId: string; leden: { id: string; naam: string; slug: string }[] } | null
   incasso: boolean
   afspraak: Afspraak | null
   korting: Korting
@@ -271,17 +297,33 @@ export type KlantPrijzen = {
 export async function klantPrijzen(organizationId: string, nu = new Date()): Promise<KlantPrijzen> {
   const dag = datumInNederland(nu)
   const jaar = Number(dag.slice(0, 4))
-  const [[bedrijf], [rij], [afspraakRij], [omzet], niveaus] = await Promise.all([
-    db.select({ incasso: organizations.automatischeIncasso }).from(organizations).where(eq(organizations.id, organizationId)),
+  const [[bedrijf], [rij], [afspraakRij], niveaus] = await Promise.all([
+    db.select({ incasso: organizations.automatischeIncasso, groep: organizations.niveauGroep }).from(organizations).where(eq(organizations.id, organizationId)),
     // Het niveau van dit jaar; is dat er (nog) niet, dan dat van het jaar ervoor.
     db.select().from(klantNiveaus)
       .where(and(eq(klantNiveaus.organizationId, organizationId), lte(klantNiveaus.jaar, jaar)))
       .orderBy(desc(klantNiveaus.jaar)).limit(1),
     db.select().from(prijsafspraken).where(eq(prijsafspraken.organizationId, organizationId)),
-    db.select().from(klantOmzet).where(and(eq(klantOmzet.organizationId, organizationId), eq(klantOmzet.jaar, jaar))),
     leesNiveaus(),
   ])
   if (!bedrijf) throw new KlantniveauFout('Onbekend bedrijf.')
+  // De groep: het hoofd en iedereen die eronder valt. De balk telt hun omzet samen.
+  const hoofdId = bedrijf.groep ?? organizationId
+  const leden = await db
+    .select({ id: organizations.id, naam: organizations.name, slug: organizations.slug })
+    .from(organizations)
+    .where(and(isNull(organizations.samengevoegdIn), or(eq(organizations.id, hoofdId), eq(organizations.niveauGroep, hoofdId))))
+    .orderBy(asc(organizations.name))
+  const omzetRijen = await db
+    .select({ omzetCents: klantOmzet.omzetCents, bijgewerktOp: klantOmzet.bijgewerktOp })
+    .from(klantOmzet)
+    .where(and(inArray(klantOmzet.organizationId, leden.map((l) => l.id)), eq(klantOmzet.jaar, jaar)))
+  const omzet = omzetRijen.length
+    ? {
+        omzetCents: omzetRijen.reduce((s, r) => s + r.omzetCents, 0),
+        bijgewerktOp: new Date(Math.max(...omzetRijen.map((r) => new Date(r.bijgewerktOp).getTime()))),
+      }
+    : null
   // Een rij van twee jaar terug is geen niveau meer: dan is er gewoon niets berekend.
   const geldig = rij && rij.jaar >= jaar - 1 ? rij : undefined
   const niveau: Niveau = geldig?.niveau ?? 'black_label'
@@ -300,7 +342,8 @@ export async function klantPrijzen(organizationId: string, nu = new Date()): Pro
           reden: geldig.reden,
         }
       : null,
-    omzetDitJaar: omzet ? { omzetCents: omzet.omzetCents, bijgewerktOp: omzet.bijgewerktOp } : null,
+    omzetDitJaar: omzet,
+    groep: leden.length > 1 ? { hoofdId, leden } : null,
     incasso: bedrijf.incasso,
     afspraak,
     korting: kortingVoor({ niveau, incasso: bedrijf.incasso, afspraak, dag, niveaus }),
@@ -332,6 +375,25 @@ export async function bewaarAfspraak(organizationId: string, afspraak: Afspraak,
 
 export async function verwijderAfspraak(organizationId: string): Promise<void> {
   await db.delete(prijsafspraken).where(eq(prijsafspraken.organizationId, organizationId))
+}
+
+/**
+ * Zet een bedrijf in de groep van een ander bedrijf, of haalt het eruit
+ * (hoofdId null). Groepen zijn één laag diep: het hoofd hoort zelf nergens
+ * bij, en een hoofd met leden kan niet onder een ander hangen.
+ */
+export async function zetNiveauGroep(organizationId: string, hoofdId: string | null): Promise<void> {
+  if (hoofdId) {
+    if (hoofdId === organizationId) throw new KlantniveauFout('Kies een ander bedrijf.')
+    const [hoofd] = await db.select({ groep: organizations.niveauGroep, naam: organizations.name })
+      .from(organizations).where(eq(organizations.id, hoofdId))
+    if (!hoofd) throw new KlantniveauFout('Onbekend bedrijf.')
+    if (hoofd.groep) throw new KlantniveauFout(`${hoofd.naam} hoort zelf al bij een groep. Kies het hoofd van die groep.`)
+    const [lid] = await db.select({ id: organizations.id }).from(organizations)
+      .where(eq(organizations.niveauGroep, organizationId)).limit(1)
+    if (lid) throw new KlantniveauFout('Dit bedrijf is zelf het hoofd van een groep. Haal de andere bedrijven er eerst uit.')
+  }
+  await db.update(organizations).set({ niveauGroep: hoofdId, updatedAt: new Date() }).where(eq(organizations.id, organizationId))
 }
 
 export async function zetIncasso(organizationId: string, aan: boolean): Promise<void> {

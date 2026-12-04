@@ -5490,3 +5490,61 @@ BEGIN
   END IF;
 END $jr_0080_klantniveau_instellingen$;
 
+-- ---------------------------------------------------------------------------
+-- 0081_klantniveau_groep
+-- ---------------------------------------------------------------------------
+
+DO $jr_0081_klantniveau_groep$
+BEGIN
+  IF EXISTS (SELECT 1 FROM "drizzle"."__drizzle_migrations" WHERE hash = '8e0b8981e876162dc948913ae18081bcab10e834df4d0cac393e62020764c6f8') THEN
+    RAISE NOTICE 'Overgeslagen: 0081_klantniveau_groep stond er al.';
+  ELSE
+    ALTER TABLE "organizations" ADD COLUMN "niveau_groep" uuid;
+
+    ALTER TABLE "organizations" ADD CONSTRAINT "organizations_niveau_groep_organizations_id_fk" FOREIGN KEY ("niveau_groep") REFERENCES "public"."organizations"("id") ON DELETE set null ON UPDATE no action;
+
+    CREATE INDEX "organizations_niveau_groep_idx" ON "organizations" USING btree ("niveau_groep");
+
+    ALTER TABLE "organizations" ADD CONSTRAINT "organization_groep_niet_zichzelf" CHECK ("organizations"."niveau_groep" IS NULL OR "organizations"."niveau_groep" <> "organizations"."id");
+
+    -- Voorstel voor de voordelen per niveau (december 2026). Alleen waar nog niets staat; aan te passen in Beheer → Klantniveaus.
+    UPDATE "klant_niveau_instellingen" SET "voordelen" = v.voordelen
+    FROM (VALUES
+      ('black_label'::klant_niveau, ARRAY[
+        'Je eigen portaal: budget, planning en resultaten altijd inzichtelijk',
+        'Een vaste contactpersoon die je bedrijf kent',
+        'Een eigen WhatsApp-groep met het team'
+      ]),
+      ('brons'::klant_niveau, ARRAY[
+        'Alles van Black Label',
+        'Elk jaar een evaluatie: wat werkte, wat niet, wat nu',
+        'Een tegoed voor drukwerk, hosting of tools, geldig tot 31 december'
+      ]),
+      ('zilver'::klant_niveau, ARRAY[
+        'Alles van Brons',
+        'Twee keer per jaar een strategiesessie',
+        'Voorrang in de planning bij spoedwerk',
+        'Een groter tegoed voor drukwerk, hosting of tools'
+      ]),
+      ('goud'::klant_niveau, ARRAY[
+        'Alles van Zilver',
+        'Elk kwartaal een strategiesessie met de eigenaren',
+        'Eén workshop per jaar voor je team, op een onderwerp naar keuze',
+        'Als eerste nieuwe diensten en tools proberen'
+      ]),
+      ('blue'::klant_niveau, ARRAY[
+        'Alles van Goud',
+        'Blue blijf je, ook als je een jaar minder besteedt',
+        'Een directe lijn met de eigenaren',
+        'Elk jaar een strategiedag, bij jullie of bij ons'
+      ])
+    ) AS v(niveau, voordelen)
+    WHERE "klant_niveau_instellingen"."niveau" = v.niveau
+      AND cardinality(coalesce("klant_niveau_instellingen"."voordelen", '{}')) = 0;
+
+    INSERT INTO "drizzle"."__drizzle_migrations" ("hash", "created_at")
+    VALUES ('8e0b8981e876162dc948913ae18081bcab10e834df4d0cac393e62020764c6f8', 1796374438560);
+    RAISE NOTICE 'Toegepast: 0081_klantniveau_groep.';
+  END IF;
+END $jr_0081_klantniveau_groep$;
+

@@ -126,6 +126,8 @@ export function describeDbError(error: unknown): string | null {
       return 'Er is al een hoofdvestiging. Maak die eerst gewone vestiging.'
     case 'organization_niet_in_zichzelf':
       return 'Een bedrijf kan niet in zichzelf opgaan. Kies twee verschillende bedrijven.'
+    case 'organization_groep_niet_zichzelf':
+      return 'Een bedrijf kan geen groep met zichzelf vormen. Kies een ander bedrijf.'
     case 'contact_niet_in_zichzelf':
       return 'Een contactpersoon kan niet in zichzelf opgaan. Kies twee verschillende contactpersonen.'
     case 'user_niet_in_zichzelf':

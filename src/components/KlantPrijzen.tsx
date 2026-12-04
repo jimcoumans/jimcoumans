@@ -3,12 +3,14 @@ import { Paneel } from '@/components/Paneel'
 import { NiveauBalk } from '@/components/NiveauBalk'
 import { Schakelaar } from '@/components/Schakelaar'
 import { klantPrijzen } from '@/lib/klantniveau-db'
+import { listBedrijfsnamen } from '@/lib/pijplijn'
 import { niveauInfo, opVolgorde } from '@/lib/klantniveau'
 import { formatEuro } from '@/lib/money'
 import { formatDate } from '@/lib/dates'
 import {
   bewaarAfspraakActie,
   verwijderAfspraakActie,
+  zetGroepActie,
   zetIncassoActie,
   zetNiveauActie,
 } from '@/app/beheer/klantniveau-actions'
@@ -28,7 +30,9 @@ export async function KlantPrijzen({
   slug: string
   beheerder: boolean
 }) {
-  const p = await klantPrijzen(organizationId)
+  const [p, bedrijven] = await Promise.all([klantPrijzen(organizationId), beheerder ? listBedrijfsnamen() : Promise.resolve([])])
+  const anderen = p.groep?.leden.filter((l) => l.id !== organizationId) ?? []
+  const isHoofd = p.groep?.hoofdId === organizationId
   const info = niveauInfo(p.niveau, p.niveaus)
   const ids = { organizationId, slug }
   const vanVorigJaar = p.berekening && p.berekening.jaar < p.jaar
@@ -51,7 +55,7 @@ export async function KlantPrijzen({
                     ? p.berekening.reden
                     : vanVorigJaar
                       ? `Het niveau van ${p.berekening.jaar}; dat van ${p.jaar} wordt vannacht berekend.`
-                      : `Op ${formatEuro(p.berekening.basisOmzetCents)} omzet in ${p.berekening.jaar - 1}, zonder advertentiebudget.`}
+                      : `Op ${formatEuro(p.berekening.basisOmzetCents)} omzet in ${p.berekening.jaar - 1}${p.groep ? ', samen met de groep' : ''}, zonder advertentiebudget.`}
               </p>
             </div>
             <div className="flex items-start gap-4">
@@ -95,6 +99,51 @@ export async function KlantPrijzen({
           )}
         </div>
 
+        <div className="flex flex-wrap items-start justify-between gap-3 px-6 py-4">
+          <div className="min-w-0 flex-1">
+            <p className="text-[15px]">{p.groep ? 'Telt samen met' : 'Geen groep'}</p>
+            <p className="mt-0.5 text-[13px] text-gray-600">
+              {p.groep ? (
+                <>
+                  {anderen.map((l, i) => (
+                    <span key={l.id}>
+                      {i > 0 && ', '}
+                      <a href={`/beheer/klanten/${l.slug}`} className="text-jr-link hover:underline">{l.naam}</a>
+                    </span>
+                  ))}
+                  . De omzet telt op; alle bedrijven in de groep krijgen hetzelfde niveau.
+                </>
+              ) : (
+                'Bedrijven van dezelfde eigenaar kunnen samen tellen voor het klantniveau.'
+              )}
+            </p>
+          </div>
+          {beheerder && !isHoofd && (
+            <Paneel
+              knop={p.groep ? 'Aanpassen' : '+ Groep'}
+              stijl="link"
+              titel="Groep voor het klantniveau"
+              uitleg="Kies het hoofdbedrijf. De omzet van alle bedrijven in de groep telt samen, vanaf de volgende berekening."
+            >
+              <ActionForm action={zetGroepActie} submitLabel="Opslaan" resetOnSuccess={false} className="grid gap-4">
+                <input type="hidden" name="organizationId" value={ids.organizationId} />
+                <input type="hidden" name="slug" value={ids.slug} />
+                <Select
+                  label="Telt samen met"
+                  name="hoofd"
+                  defaultValue={p.groep?.hoofdId ?? ''}
+                  options={[
+                    { value: '', label: 'Geen groep' },
+                    ...bedrijven
+                      .filter((b) => b.id !== organizationId && (b.status === 'client' || b.id === p.groep?.hoofdId))
+                      .map((b) => ({ value: b.id, label: b.naam })),
+                  ]}
+                />
+              </ActionForm>
+            </Paneel>
+          )}
+        </div>
+
         <div className="flex items-center justify-between gap-3 px-6 py-4">
           <div>
             <p className="text-[15px]">Automatische incasso</p>
@@ -115,7 +164,7 @@ export async function KlantPrijzen({
               <p className="mt-0.5 text-[13px] text-gray-600">
                 {p.afspraak.soort === 'vaste_korting'
                   ? `${procent(p.afspraak.kortingHonderdsten)} op eigen werk`
-                  : `Vast uurtarief ${formatEuro(p.afspraak.uurtariefCents)}; ander werk tegen lijstprijs`}
+                  : `Vast uurtarief ${formatEuro(p.afspraak.uurtariefCents)} voor losse opdrachten op uren; abonnementen en pakketten tegen lijstprijs`}
                 {p.afspraak.geldigTot ? `, tot en met ${p.afspraak.geldigTot}` : ''}. {p.afspraak.reden}
               </p>
             ) : (
@@ -130,7 +179,7 @@ export async function KlantPrijzen({
                 knop={p.afspraak ? 'Aanpassen' : '+ Prijsafspraak'}
                 stijl="link"
                 titel="Prijsafspraak"
-                uitleg="Gaat boven het klantniveau en de incassokorting. De korting geldt alleen op eigen werk; een vast uurtarief alleen op werk per uur."
+                uitleg="Gaat boven het klantniveau en de incassokorting. Een vaste korting geldt op eigen werk; een vast uurtarief alleen op losse opdrachten waar we uren voor bijhouden."
               >
                 <ActionForm action={bewaarAfspraakActie} submitLabel="Opslaan" resetOnSuccess={false} className="grid gap-4 sm:grid-cols-2">
                   <input type="hidden" name="organizationId" value={ids.organizationId} />

@@ -11,6 +11,9 @@ import { zetResultaatInstellingen } from '@/app/beheer/performance-actions'
 import { startMeekijken } from '@/app/beheer/meekijken-actions'
 import { HOOFDDOEL_LABEL } from '@/lib/resultaten/laden'
 import { Paneel } from '@/components/Paneel'
+import { WalletKaart } from '@/components/WalletKaart'
+import { klantPrijzen } from '@/lib/klantniveau-db'
+import { niveauInfo, pasKleur } from '@/lib/klantniveau'
 import { Menu } from '@/components/Menu'
 import { Avatar } from '@/components/Avatar'
 import { boek, draaiTerug, nieuweWallet, nieuweGebruiker, wisselToegang } from '../../actions'
@@ -164,10 +167,12 @@ export default async function KlantPage({
     merkTelling(klant.organization.id),
     voorstellenVoorBedrijf(klant.organization.id),
   ])
-  const [dubbelen, dubbelContact, opgegaan] = await Promise.all([
+  const [dubbelen, dubbelContact, opgegaan, prijzen] = await Promise.all([
     klant.organization.samengevoegdIn ? Promise.resolve([]) : mogelijkeDubbelen(klant.organization.id),
     klant.organization.samengevoegdIn ? Promise.resolve([]) : dubbeleContacten(klant.organization.id),
     klant.organization.samengevoegdIn ? opgegaanIn(klant.organization.samengevoegdIn) : Promise.resolve(null),
+    // De pas rechtsboven krijgt de kleur van het klantniveau. Lukt dat niet, dan gewoon blauw.
+    klantPrijzen(klant.organization.id).catch(() => null),
   ])
   const vandaag = new Date().toISOString().slice(0, 10)
   const vast = contacten.find((c) => c.isPrimary)
@@ -234,13 +239,19 @@ export default async function KlantPage({
             )}
           </p>
           </div>
-          {/* Het actuele budget, rechtsboven: groen, rood of zwart. */}
-          <div className="sm:text-right">
-            <p className="text-xs text-gray-600">Actueel budget</p>
-            <p className={`font-display tabular text-[32px] leading-tight font-bold tracking-tight ${saldoKleur(saldo ?? 0)}`}>
-              {saldo === null ? '—' : formatCents(saldo)}
-            </p>
-            <p className="text-xs text-gray-600">
+          {/* Het actuele budget, rechtsboven: als pas in de kleur van het klantniveau. */}
+          <div className="w-full max-w-[280px] sm:text-right">
+            <WalletKaart
+              organisatie={klant.organization.name}
+              walletNaam="Actueel budget"
+              saldo={saldo === null ? '—' : formatCents(saldo)}
+              negatief={(saldo ?? 0) < 0}
+              label="Actueel budget"
+              kleur={prijzen ? pasKleur(prijzen.niveau) : 'blue'}
+              niveau={prijzen ? niveauInfo(prijzen.niveau, prijzen.niveaus).naam : undefined}
+              klein
+            />
+            <p className="mt-2 text-xs text-gray-600">
               {saldo === null
                 ? 'Tijdelijk niet beschikbaar'
                 : retainerWallet
