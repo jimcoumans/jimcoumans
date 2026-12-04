@@ -130,6 +130,8 @@ export function describeDbError(error: unknown): string | null {
       return 'Een korting ligt tussen 0% en 100%.'
     case 'taak_korting_som':
       return 'Netto moet gelijk zijn aan bruto min partnervoordeel en incassovoordeel.'
+    case 'moneybird_koppeling_gekoppeld_of_genegeerd':
+      return 'Een Moneybird-contact is gekoppeld of genegeerd, niet allebei. Ontkoppel het eerst.'
     case 'organization_groep_niet_zichzelf':
       return 'Een bedrijf kan geen groep met zichzelf vormen. Kies een ander bedrijf.'
     case 'contact_niet_in_zichzelf':

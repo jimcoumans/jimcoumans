@@ -21,6 +21,7 @@ import { FilterBalk, Zoekveld } from '@/components/FilterBalk'
 import { getMaandbudgetPerKlant } from '@/lib/billing'
 import { getHuidigeStappen } from '@/lib/klantreis'
 import { metGeheugen } from '@/lib/cache'
+import { aantalOpen } from '@/lib/moneybird/koppelen-db'
 
 /**
  * Netlify kapt een functie standaard na tien seconden af. Deze pagina haalt
@@ -66,6 +67,7 @@ export default async function BeheerPage({
   // null betekent: geen filter ingevuld, dus alles.
   // Niet onthouden: wie net een contactpersoon toevoegt, wil dat meteen terugzien.
   const contactAantal = await contactAantallen()
+  const teKoppelen = await aantalOpen()
   const aantalContacten = (id: string) => contactAantal.get(id) ?? 0
   const gefilterd = treffers === null ? alle : alle.filter((k) => treffers.includes(k.organization.id))
   const klanten = zonderContact ? gefilterd.filter((k) => aantalContacten(k.organization.id) === 0) : gefilterd
@@ -99,6 +101,9 @@ export default async function BeheerPage({
           }
           acties={
             <div className="flex flex-wrap items-center gap-3">
+            <a href="/beheer/moneybird-koppelen" className="text-jr-link text-sm hover:underline">
+              Moneybird koppelen{teKoppelen > 0 ? ` (${teKoppelen})` : ''}
+            </a>
             <a href="/beheer/samenvoegen" className="text-jr-link text-sm hover:underline">Dubbelen samenvoegen</a>
             <Paneel
               knop="+ Bedrijf toevoegen"
@@ -174,6 +179,13 @@ export default async function BeheerPage({
               Beginsaldo&rsquo;s overzetten
             </a>
             .
+          </p>
+        )}
+
+        {teKoppelen > 0 && (
+          <p className="border-jr-orange bg-jr-orange/5 mb-3 rounded border-l-4 p-3 text-sm">
+            {teKoppelen === 1 ? '1 klant uit Moneybird hangt' : `${teKoppelen} klanten uit Moneybird hangen`} nog niet aan een bedrijf.{' '}
+            <a href="/beheer/moneybird-koppelen" className="text-jr-link hover:underline">Koppelen</a>
           </p>
         )}
 

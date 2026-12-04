@@ -10,7 +10,13 @@ const contactSchema = z.object({
   firstname: z.string().nullish(),
   lastname: z.string().nullish(),
   archived: z.boolean().optional(),
+  chamber_of_commerce: z.string().nullish(),
+  email: z.string().nullish(),
+  address1: z.string().nullish(),
+  zipcode: z.string().nullish(),
+  city: z.string().nullish(),
 })
+export type MoneybirdContact = z.infer<typeof contactSchema>
 
 const recurringSchema = z.object({
   id,
@@ -119,6 +125,21 @@ export function moneybirdClient(signal = AbortSignal.timeout(9000)) {
 
   return {
     contact: (contactId: string) => verzoek(contactSchema, `contacts/${moneybirdContactId(contactId)}.json`),
+    /** Alle contacten van de administratie, vier pagina's tegelijk. */
+    alleContacten: async () => {
+      const alle: z.infer<typeof contactSchema>[] = []
+      for (let start = 1; start <= 100; start += 4) {
+        const reeks = await Promise.all([0, 1, 2, 3].map((i) => {
+          const query = new URLSearchParams({ page: String(start + i), per_page: '100', include_archived: 'true' })
+          return verzoek(z.array(contactSchema), `contacts.json?${query}`)
+        }))
+        for (const rijen of reeks) {
+          alle.push(...rijen)
+          if (rijen.length < 100) return alle
+        }
+      }
+      throw new Error('Moneybird gaf meer pagina’s dan deze aanvraag kan verwerken.')
+    },
     zoekContacten: (zoekterm: string) => {
       const query = new URLSearchParams({ query: zoekterm, include_archived: 'false', per_page: '100' })
       return verzoek(z.array(contactSchema), `contacts.json?${query}`)

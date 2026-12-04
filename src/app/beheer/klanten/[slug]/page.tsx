@@ -3,6 +3,7 @@ import { getSessionUser } from '@/lib/auth'
 import { voorstellenVoorBedrijf } from '@/lib/voorstellen'
 import { getOrganizationBySlug, listStaff } from '@/lib/admin'
 import { formatRelative } from '@/lib/dates'
+import { contactenVan } from '@/lib/moneybird/koppelen-db'
 import { listActiveServices } from '@/lib/services'
 import { getWalletEntries, getReversedEntryIds } from '@/lib/ledger'
 import { getOrganizationInvoices, invoiceStatusLabels, invoiceStatusStyles } from '@/lib/invoices'
@@ -180,6 +181,7 @@ export default async function KlantPage({
   const pasNiveau = prijzen ? (prijzen.gestart ? prijzen.niveau : prijzen.verwacht.niveau) : null
   const vandaag = new Date().toISOString().slice(0, 10)
   const vast = contacten.find((c) => c.isPrimary)
+  const mbKoppelingen = await contactenVan(klant.organization.id)
 
   // Het budget in één oogopslag: wat er elke maand bijkomt, wat er nu staat
   // en wanneer de volgende bijschrijving is.
@@ -474,13 +476,42 @@ export default async function KlantPage({
               <Facturen facturen={facturen} klant={klant} slug={slug} vandaag={vandaag} />
             )}
 
+            {mbKoppelingen.length > 0 && (
+              <section aria-label="In Moneybird" className="rounded-xl bg-white p-5 shadow-sm">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h3 className="text-[15px]">In Moneybird</h3>
+                  <a href="/beheer/moneybird-koppelen" className="text-jr-blue text-[13px] hover:underline">Koppelingen beheren</a>
+                </div>
+                <ul className="mt-2 divide-y divide-gray-100 text-sm">
+                  {mbKoppelingen.map((k) => (
+                    <li key={k.moneybirdContactId} className="flex flex-wrap justify-between gap-x-4 gap-y-0.5 py-2">
+                      <span>
+                        {k.factuurnaam}
+                        <span className="text-gray-600">
+                          {k.klantnummer ? ` · klant ${k.klantnummer}` : ''}
+                          {k.moneybirdContactId === klant.organization.moneybirdContactId ? ' · hoofdcontact' : ''}
+                        </span>
+                      </span>
+                      <span className="tabular text-gray-600">{k.omzetJaar ? `${formatEuro(k.omzetCents)} in ${k.omzetJaar}` : ''}</span>
+                    </li>
+                  ))}
+                </ul>
+                {mbKoppelingen.length > 1 && (
+                  <p className="mt-2 text-xs text-gray-600">De omzet van alle contacten telt mee voor het klantniveau. Abonnementen en het retainerbudget lopen via het hoofdcontact.</p>
+                )}
+              </section>
+            )}
+
             {moneybirdContacten && (
               <Paneel knop="Moneybird-contact koppelen" stijl="rustig" titel="Moneybird-contact koppelen"
                 uitleg="De klant ziet de verstuurde verkoopfacturen van dit contact daarna in het klantportaal.">
                 {!moneybirdContacten.ok ? (
                   <p className="text-sm text-gray-600">Moneybird-contacten konden niet worden opgehaald. Ververs de pagina en probeer opnieuw.</p>
                 ) : moneybirdContacten.opties.length === 0 ? (
-                  <p className="text-sm text-gray-600">Geen Moneybird-contact gevonden op klantnaam of klantnummer.</p>
+                  <p className="text-sm text-gray-600">
+                    Geen Moneybird-contact gevonden op klantnaam of klantnummer. Staat het in Moneybird onder een andere naam? Koppel het op{' '}
+                    <a href="/beheer/moneybird-koppelen" className="text-jr-blue hover:underline">Moneybird koppelen</a>.
+                  </p>
                 ) : (
                   <ActionForm action={koppelMoneybirdContact} submitLabel="Contact koppelen" className="space-y-3">
                     <input type="hidden" name="organizationId" value={klant.organization.id} />

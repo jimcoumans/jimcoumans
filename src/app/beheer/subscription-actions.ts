@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { and, eq } from 'drizzle-orm'
 import { db } from '@/db'
-import { organizations, subscriptions, wallets } from '@/db/schema'
+import { moneybirdKoppelingen, organizations, subscriptions, wallets } from '@/db/schema'
 import { requireStaff, getSessionUser } from '@/lib/auth'
 import { LedgerError } from '@/lib/ledger'
 import { runBilling } from '@/lib/billing'
@@ -322,6 +322,12 @@ export async function koppelMoneybirdContact(formData: FormData): Promise<Action
       if (!klant) throw new LedgerError('Onbekende klant.')
       controleerMoneybirdContact(klant, contact)
       await tx.update(organizations).set({ moneybirdContactId: contactId }).where(eq(organizations.id, id))
+      // Ook in het koppelscherm, zodat de omzet en de lijst kloppen.
+      const factuurnaam = contact.company_name?.trim() || [contact.firstname, contact.lastname].filter(Boolean).join(' ') || klant.name
+      const koppeling = { organizationId: id, wijze: 'handmatig' as const, gekoppeldOp: new Date(), genegeerdReden: null, voorstelOrganizationId: null, voorstelReden: null }
+      await tx.insert(moneybirdKoppelingen)
+        .values({ moneybirdContactId: contactId, factuurnaam, klantnummer: contact.customer_id ?? null, ...koppeling })
+        .onConflictDoUpdate({ target: moneybirdKoppelingen.moneybirdContactId, set: koppeling })
       return klant.slug
     })
     revalidatePath(`/beheer/klanten/${slug}`)

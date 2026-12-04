@@ -5635,3 +5635,59 @@ BEGIN
   END IF;
 END $jr_0083_retainer_saldo$;
 
+-- ---------------------------------------------------------------------------
+-- 0084_moneybird_koppelingen
+-- ---------------------------------------------------------------------------
+
+DO $jr_0084_moneybird_koppelingen$
+BEGIN
+  IF EXISTS (SELECT 1 FROM "drizzle"."__drizzle_migrations" WHERE hash = 'c22c0397c866106d8cdf9391fc39bb4aac00e63efda3f71f3a38d398628f16de') THEN
+    RAISE NOTICE 'Overgeslagen: 0084_moneybird_koppelingen stond er al.';
+  ELSE
+    CREATE TYPE "public"."moneybird_koppeling_wijze" AS ENUM('automatisch', 'handmatig');
+
+    CREATE TABLE "moneybird_koppelingen" (
+    	"moneybird_contact_id" text PRIMARY KEY NOT NULL,
+    	"organization_id" uuid,
+    	"wijze" "moneybird_koppeling_wijze",
+    	"gekoppeld_op" timestamp with time zone,
+    	"genegeerd_reden" text,
+    	"voorstel_organization_id" uuid,
+    	"voorstel_reden" text,
+    	"afgewezen" uuid[] DEFAULT ARRAY[]::uuid[] NOT NULL,
+    	"factuurnaam" text NOT NULL,
+    	"klantnummer" text,
+    	"kvk" text,
+    	"email" text,
+    	"adres" text,
+    	"postcode" text,
+    	"plaats" text,
+    	"omzet_jaar" integer,
+    	"omzet_cents" bigint DEFAULT 0 NOT NULL,
+    	"laatste_factuur_op" date,
+    	"bijgewerkt_op" timestamp with time zone DEFAULT now() NOT NULL,
+    	CONSTRAINT "moneybird_koppeling_gekoppeld_of_genegeerd" CHECK ("moneybird_koppelingen"."organization_id" IS NULL OR "moneybird_koppelingen"."genegeerd_reden" IS NULL)
+    );
+
+
+    ALTER TABLE "moneybird_koppelingen" ADD CONSTRAINT "moneybird_koppelingen_organization_id_organizations_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organizations"("id") ON DELETE set null ON UPDATE no action;
+
+    ALTER TABLE "moneybird_koppelingen" ADD CONSTRAINT "moneybird_koppelingen_voorstel_organization_id_organizations_id_fk" FOREIGN KEY ("voorstel_organization_id") REFERENCES "public"."organizations"("id") ON DELETE set null ON UPDATE no action;
+
+    CREATE INDEX "moneybird_koppelingen_organization_idx" ON "moneybird_koppelingen" USING btree ("organization_id");
+
+    ALTER TABLE "moneybird_koppelingen" ENABLE ROW LEVEL SECURITY;
+
+    -- De koppelingen die er al waren, met de hand gelegd. De factuurnaam komt bij de eerste sync uit Moneybird.
+    INSERT INTO "moneybird_koppelingen" ("moneybird_contact_id", "organization_id", "wijze", "gekoppeld_op", "factuurnaam", "klantnummer")
+    SELECT "moneybird_contact_id", "id", 'handmatig', now(), "name", "customer_number"
+    FROM "organizations"
+    WHERE "moneybird_contact_id" IS NOT NULL
+    ON CONFLICT DO NOTHING;
+
+    INSERT INTO "drizzle"."__drizzle_migrations" ("hash", "created_at")
+    VALUES ('c22c0397c866106d8cdf9391fc39bb4aac00e63efda3f71f3a38d398628f16de', 1796388176952);
+    RAISE NOTICE 'Toegepast: 0084_moneybird_koppelingen.';
+  END IF;
+END $jr_0084_moneybird_koppelingen$;
+

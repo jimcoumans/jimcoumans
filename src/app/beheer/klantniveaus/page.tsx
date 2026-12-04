@@ -285,7 +285,23 @@ export default async function KlantniveausPage() {
                 <li key={j} className="flex items-center gap-2 rounded-lg bg-gray-100 px-3 py-1.5 text-[13px]">
                   <span>{j}</span>
                   {jaren.has(j) ? (
-                    <span className="text-gray-500">{formatDate(jaren.get(j)!)}</span>
+                    <>
+                      <span className="text-gray-500">{formatDate(jaren.get(j)!)}</span>
+                      {/* Na nieuwe koppelingen in Moneybird klopt een oud jaar niet meer: dan opnieuw. */}
+                      {beheerder && (
+                        <ActionForm
+                          action={haalOmzetOpActie}
+                          submitLabel="opnieuw"
+                          resetOnSuccess={false}
+                          meldGelukt={false}
+                          bevestig={false}
+                          submitClassName="!min-h-0 !bg-transparent !px-0 !py-0 !font-normal text-jr-blue underline"
+                          className=""
+                        >
+                          <input type="hidden" name="jaar" value={j} />
+                        </ActionForm>
+                      )}
+                    </>
                   ) : beheerder ? (
                     <ActionForm
                       action={haalOmzetOpActie}

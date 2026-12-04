@@ -5833,3 +5833,55 @@ export const incassoWijzigingen = pgTable(
   },
   (t) => [index('incasso_wijzigingen_organization_idx').on(t.organizationId, t.op)],
 )
+
+/* ------------------------- Moneybird-koppelingen ------------------------- */
+
+export const moneybirdKoppelingWijzeEnum = pgEnum('moneybird_koppeling_wijze', ['automatisch', 'handmatig'])
+
+/**
+ * Welk Moneybird-contact bij welk bedrijf in het CRM hoort. De naam in
+ * Moneybird is de naam op de factuur (Bergske Event, Movere); de naam in het
+ * CRM is de naam waaronder we het bedrijf kennen. Die blijven allebei.
+ *
+ * Eén bedrijf kan meer contacten hebben (een nieuwe BV, een tweede
+ * factuuradres): de omzet van allemaal telt mee voor het klantniveau.
+ * organizations.moneybird_contact_id blijft het hoofdcontact, voor de
+ * abonnementen en de retainerwallet.
+ *
+ * Elk contact met een factuur staat hier, ook als het nog nergens bij hoort:
+ * dan staat het op het koppelscherm, met een voorstel als er een is. Een
+ * contact dat niet in het CRM hoort (een particulier, een eenmalige klus)
+ * wordt genegeerd, met een reden, zodat het niet terugkomt.
+ */
+export const moneybirdKoppelingen = pgTable(
+  'moneybird_koppelingen',
+  {
+    moneybirdContactId: text('moneybird_contact_id').primaryKey(),
+    organizationId: uuid('organization_id').references(() => organizations.id, { onDelete: 'set null' }),
+    wijze: moneybirdKoppelingWijzeEnum('wijze'),
+    gekoppeldOp: timestamp('gekoppeld_op', { withTimezone: true }),
+    genegeerdReden: text('genegeerd_reden'),
+    /** Een voorstel van de sync, nog niet bevestigd. */
+    voorstelOrganizationId: uuid('voorstel_organization_id').references(() => organizations.id, { onDelete: 'set null' }),
+    voorstelReden: text('voorstel_reden'),
+    /** Voorstellen die het team heeft afgewezen: die doet de sync niet opnieuw. */
+    afgewezen: uuid('afgewezen').array().notNull().default(sql`ARRAY[]::uuid[]`),
+    /** Zoals het nu in Moneybird staat; de sync werkt dit bij. */
+    factuurnaam: text('factuurnaam').notNull(),
+    klantnummer: text('klantnummer'),
+    kvk: text('kvk'),
+    email: text('email'),
+    adres: text('adres'),
+    postcode: text('postcode'),
+    plaats: text('plaats'),
+    /** Omzet (eigen werk) in omzetJaar, om het belangrijkste eerst te koppelen. */
+    omzetJaar: integer('omzet_jaar'),
+    omzetCents: bigint('omzet_cents', { mode: 'number' }).notNull().default(0),
+    laatsteFactuurOp: date('laatste_factuur_op', { mode: 'string' }),
+    bijgewerktOp: timestamp('bijgewerkt_op', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('moneybird_koppelingen_organization_idx').on(t.organizationId),
+    check('moneybird_koppeling_gekoppeld_of_genegeerd', sql`${t.organizationId} IS NULL OR ${t.genegeerdReden} IS NULL`),
+  ],
+)

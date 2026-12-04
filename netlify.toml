@@ -66,3 +66,9 @@
 # zodat de totalen kloppen. Na de klantniveaus. Zie netlify/functions/partnervoordeel.mts.
 [functions."partnervoordeel"]
   schedule = "20 23 * * *"
+
+# Elke nacht de Moneybird-contacten met een factuur dit jaar: koppelen wat
+# zeker is, een voorstel bij de rest. Vóór de klantniveaus.
+# Zie netlify/functions/moneybird-koppelen.mts.
+[functions."moneybird-koppelen"]
+  schedule = "50 22 * * *"
