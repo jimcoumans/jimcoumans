@@ -67,6 +67,7 @@ export default async function HomePage() {
                 wallet={wallet}
                 balance={balance}
                 toonWalletNaam={wallets.length > 1}
+                organisatie={organisatieNaam}
               />
             ))}
           </div>
@@ -98,10 +99,12 @@ async function WalletBlok({
   wallet,
   balance,
   toonWalletNaam,
+  organisatie,
 }: {
   wallet: Awaited<ReturnType<typeof getOrganizationWallets>>[number]['wallet']
   balance: Awaited<ReturnType<typeof getOrganizationWallets>>[number]['balance']
   toonWalletNaam: boolean
+  organisatie?: string
 }) {
   const [entries, reversedIds] = await Promise.all([
     getWalletEntries(wallet.id, { limit: 15 }),
@@ -110,7 +113,7 @@ async function WalletBlok({
 
   return (
     <div className="space-y-4">
-      <BalanceCard wallet={wallet} balance={balance} />
+      <BalanceCard wallet={wallet} balance={balance} organisatie={organisatie} />
 
       <div className="flex flex-wrap items-baseline justify-between gap-2 px-1">
         {/* Bij meerdere wallets moet meteen duidelijk zijn welke mutaties

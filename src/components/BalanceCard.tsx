@@ -2,6 +2,7 @@ import { formatCents } from '@/lib/money'
 import { formatRelative } from '@/lib/dates'
 import type { WalletBalance } from '@/lib/ledger'
 import type { Wallet } from '@/db/schema'
+import { WalletKaart } from './WalletKaart'
 
 /**
  * Het saldo, zoals bovenaan een bankapp. Het bedrag is bewust het grootste
@@ -10,9 +11,12 @@ import type { Wallet } from '@/db/schema'
 export function BalanceCard({
   wallet,
   balance,
+  organisatie,
 }: {
   wallet: Wallet
   balance: WalletBalance
+  /** De naam van de klant, op de pas. */
+  organisatie?: string
 }) {
   const negatief = balance.balanceCents < 0
   const drempel = wallet.lowBalanceThresholdCents
@@ -29,30 +33,16 @@ export function BalanceCard({
 
   return (
     <section className="rounded-xl bg-white p-6 shadow-sm sm:p-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h2 className="text-sm text-gray-600">{wallet.name}</h2>
-          <p
-            className={`tabular mt-1 text-4xl font-bold sm:text-5xl ${
-              negatief ? 'text-jr-red' : 'text-jr-black'
-            }`}
-          >
-            {formatCents(balance.balanceCents)}
-          </p>
-          <p className="mt-1.5 text-sm text-gray-600">
-            {negatief ? 'Openstaand bedrag' : 'Beschikbaar budget'}
-            {balance.lastEntryOn && (
-              <> &middot; laatste mutatie {formatRelative(balance.lastEntryOn)}</>
-            )}
-          </p>
-        </div>
-
-        {wallet.status !== 'active' && (
-          <span className="rounded-full bg-gray-100 px-3 py-1 text-xs text-gray-600">
-            {wallet.status === 'paused' ? 'Gepauzeerd' : 'Afgesloten'}
-          </span>
-        )}
-      </div>
+      {/* Het saldo als pas, met de klantnaam erop. */}
+      <WalletKaart
+        organisatie={organisatie ?? ''}
+        walletNaam={wallet.name}
+        saldo={formatCents(balance.balanceCents)}
+        ondertitel={`${negatief ? 'Openstaand bedrag' : 'Beschikbaar budget'}${balance.lastEntryOn ? ` · laatste mutatie ${formatRelative(balance.lastEntryOn)}` : ''}`}
+        status={wallet.status !== 'active' ? (wallet.status === 'paused' ? 'Gepauzeerd' : 'Afgesloten') : undefined}
+        negatief={negatief}
+        label={negatief ? 'Openstaand bedrag' : 'Resterend budget'}
+      />
 
       {balance.toppedUpCents > 0 && (
         <div className="mt-6">
