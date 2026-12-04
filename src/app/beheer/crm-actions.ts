@@ -311,6 +311,10 @@ export async function bedrijfsgegevens(formData: FormData): Promise<ActionResult
     return { ok: false, error: 'Kies een geldige status.' }
   }
 
+  // Alleen als het veld in het formulier staat; leeg mag de naam niet zijn.
+  const naam = formData.has('bedrijfsnaamCrm') ? tekst(formData, 'bedrijfsnaamCrm') : undefined
+  if (naam !== undefined && naam.length < 2) return { ok: false, error: 'Vul de naam van het bedrijf in.' }
+
   const sinds = tekst(formData, 'klantSinds')
   let clientSince: Date | null = null
   if (sinds !== '') {
@@ -322,6 +326,7 @@ export async function bedrijfsgegevens(formData: FormData): Promise<ActionResult
   return veilig(async () => {
     const [voor] = await db.select({ status: organizations.status }).from(organizations).where(eq(organizations.id, organizationId))
     await updateOrganizationDetails(organizationId, {
+      name: naam,
       status: status as 'prospect' | 'client' | 'former',
       industry: tekst(formData, 'branche') || null,
       kvkNumber: tekst(formData, 'kvk') || null,
