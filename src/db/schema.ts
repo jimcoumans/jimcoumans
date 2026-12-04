@@ -5756,6 +5756,30 @@ export const klantNiveauInstellingen = pgTable(
  * Moneybird. Voor de voortgangsbalk: hoe staat de klant er nu voor ten
  * opzichte van het volgende niveau.
  */
+/**
+ * Een correctie op de omzet voor het klantniveau: voorgefinancierd
+ * advertentiebudget dat in Moneybird niet op het grootboek Adspend staat.
+ * Eén per bedrijf per jaar; het bedrag gaat van de omzet uit Moneybird af.
+ */
+export const omzetCorrecties = pgTable(
+  'omzet_correcties',
+  {
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    jaar: integer('jaar').notNull(),
+    bedragCents: bigint('bedrag_cents', { mode: 'number' }).notNull(),
+    reden: text('reden').notNull(),
+    door: uuid('door').references(() => users.id, { onDelete: 'set null' }),
+    bijgewerktOp: timestamp('bijgewerkt_op', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.organizationId, t.jaar] }),
+    check('omzet_correctie_positief', sql`${t.bedragCents} > 0`),
+    check('omzet_correctie_reden', sql`length(trim(${t.reden})) > 0`),
+  ],
+)
+
 export const klantOmzet = pgTable(
   'klant_omzet',
   {

@@ -15,6 +15,7 @@ import {
   zetIncasso,
   zetNiveauGroep,
   zetNiveauHandmatig,
+  zetOmzetCorrectie,
 } from '@/lib/klantniveau-db'
 import { VOLGORDE, type Niveau } from '@/lib/klantniveau'
 import { vergeet } from '@/lib/cache'
@@ -151,4 +152,18 @@ export async function zetGroepActie(formData: FormData): Promise<ActionResult> {
   const hoofd = keuze === '' ? null : z.uuid().safeParse(keuze)
   if (hoofd && !hoofd.success) return { ok: false, error: 'Kies een bedrijf.' }
   return veilig(`/beheer/klanten/${k.data.slug}`, () => zetNiveauGroep(k.data.organizationId, hoofd ? hoofd.data : null))
+}
+
+/** Voorgefinancierd advertentiebudget dat niet op het grootboek Adspend staat, van de omzet aftrekken. */
+export async function zetOmzetCorrectieActie(formData: FormData): Promise<ActionResult> {
+  const beheerder = await alsBeheerder()
+  if (!beheerder) return { ok: false, error: 'Alleen een beheerder corrigeert de omzet.' }
+  const k = klant.safeParse({ organizationId: formData.get('organizationId'), slug: formData.get('slug') })
+  if (!k.success) return { ok: false, error: 'Onbekende klant.' }
+  const jaar = Number(formData.get('jaar'))
+  const ruw = String(formData.get('bedrag') ?? '').trim()
+  const bedrag = ruw === '' ? 0 : parseAmountToCents(ruw)
+  if (bedrag === null || bedrag < 0) return { ok: false, error: 'Vul een geldig bedrag in, zoals 4.250,00. Nul haalt de correctie weg.' }
+  return veilig(`/beheer/klanten/${k.data.slug}`, () =>
+    zetOmzetCorrectie(k.data.organizationId, jaar, bedrag, String(formData.get('reden') ?? ''), beheerder.id))
 }

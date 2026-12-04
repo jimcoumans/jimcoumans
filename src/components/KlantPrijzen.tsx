@@ -13,6 +13,7 @@ import {
   zetGroepActie,
   zetIncassoActie,
   zetNiveauActie,
+  zetOmzetCorrectieActie,
 } from '@/app/beheer/klantniveau-actions'
 
 const procent = (h: number) => `${(h / 100).toLocaleString('nl-NL', { maximumFractionDigits: 2 })}%`
@@ -103,7 +104,54 @@ export async function KlantPrijzen({
           {p.omzetDitJaar && (
             <div className="mt-4">
               <NiveauBalk omzetCents={p.omzetDitJaar.omzetCents} niveaus={p.niveaus} jaar={p.jaar} huidig={p.niveau} klein />
-              <p className="mt-1 text-xs text-gray-500">Bijgewerkt {formatDate(p.omzetDitJaar.bijgewerktOp)}, uit Moneybird.</p>
+              <p className="mt-1 text-xs text-gray-500">
+                Bijgewerkt {formatDate(p.omzetDitJaar.bijgewerktOp)}, uit Moneybird
+                {p.correcties.some((c) => c.jaar === p.jaar) ? ', min de correctie hieronder' : ''}.
+              </p>
+            </div>
+          )}
+          {(p.correcties.length > 0 || beheerder) && (
+            <div className="mt-4 rounded-lg bg-gray-50 px-4 py-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13px] font-medium">Correctie voor advertentiebudget</p>
+                  {p.correcties.length === 0 ? (
+                    <p className="mt-0.5 text-[13px] text-gray-600">
+                      Geen. Advertentiebudget op het grootboek Adspend telt al niet mee. Staat voorgefinancierde adspend op een ander grootboek, trek die hier af.
+                    </p>
+                  ) : (
+                    <ul className="mt-1 space-y-1 text-[13px]">
+                      {p.correcties.map((c) => (
+                        <li key={c.jaar}>
+                          <span className="tabular">{c.jaar}: −{formatEuro(c.bedragCents)}</span>
+                          <span className="text-gray-600"> · {c.reden} · {c.door ? `${c.door}, ` : ''}{formatDate(c.bijgewerktOp)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+                {beheerder && (
+                  <Paneel
+                    knop={p.correcties.length ? 'Wijzigen' : 'Correctie toevoegen'}
+                    stijl="link"
+                    titel="Omzet corrigeren"
+                    uitleg="Het bedrag aan voorgefinancierd advertentiebudget dat in Moneybird als omzet staat. Het gaat van de omzet voor het klantniveau af; de facturen in Moneybird blijven zoals ze zijn. Vul 0 in om een correctie weg te halen."
+                  >
+                    <ActionForm action={zetOmzetCorrectieActie} submitLabel="Opslaan" resetOnSuccess={false} className="grid gap-4">
+                      <input type="hidden" name="organizationId" value={ids.organizationId} />
+                      <input type="hidden" name="slug" value={ids.slug} />
+                      <Select
+                        label="Jaar"
+                        name="jaar"
+                        defaultValue={String(p.jaar)}
+                        options={[p.jaar, p.jaar - 1].map((j) => ({ value: String(j), label: String(j) }))}
+                      />
+                      <Field label="Adspend in de omzet (excl. btw)" name="bedrag" required placeholder="4.250,00" defaultValue={(() => { const c = p.correcties.find((x) => x.jaar === p.jaar); return c ? (c.bedragCents / 100).toLocaleString('nl-NL', { minimumFractionDigits: 2 }) : '' })()} />
+                      <Field label="Waarom" name="reden" required placeholder="Adspend Meta voorgefinancierd, geboekt op Marketing" defaultValue={p.correcties.find((x) => x.jaar === p.jaar)?.reden ?? ''} />
+                    </ActionForm>
+                  </Paneel>
+                )}
+              </div>
             </div>
           )}
         </div>

@@ -5692,3 +5692,37 @@ BEGIN
   END IF;
 END $jr_0084_moneybird_koppelingen$;
 
+-- ---------------------------------------------------------------------------
+-- 0085_omzet_correcties
+-- ---------------------------------------------------------------------------
+
+DO $jr_0085_omzet_correcties$
+BEGIN
+  IF EXISTS (SELECT 1 FROM "drizzle"."__drizzle_migrations" WHERE hash = '21ebc8e1b516e28669770f339ca155de6052d55206e458fed93744660c896fc1') THEN
+    RAISE NOTICE 'Overgeslagen: 0085_omzet_correcties stond er al.';
+  ELSE
+    CREATE TABLE "omzet_correcties" (
+    	"organization_id" uuid NOT NULL,
+    	"jaar" integer NOT NULL,
+    	"bedrag_cents" bigint NOT NULL,
+    	"reden" text NOT NULL,
+    	"door" uuid,
+    	"bijgewerkt_op" timestamp with time zone DEFAULT now() NOT NULL,
+    	CONSTRAINT "omzet_correcties_organization_id_jaar_pk" PRIMARY KEY("organization_id","jaar"),
+    	CONSTRAINT "omzet_correctie_positief" CHECK ("omzet_correcties"."bedrag_cents" > 0),
+    	CONSTRAINT "omzet_correctie_reden" CHECK (length(trim("omzet_correcties"."reden")) > 0)
+    );
+
+
+    ALTER TABLE "omzet_correcties" ADD CONSTRAINT "omzet_correcties_organization_id_organizations_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organizations"("id") ON DELETE cascade ON UPDATE no action;
+
+    ALTER TABLE "omzet_correcties" ADD CONSTRAINT "omzet_correcties_door_users_id_fk" FOREIGN KEY ("door") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;
+
+    ALTER TABLE "omzet_correcties" ENABLE ROW LEVEL SECURITY;
+
+    INSERT INTO "drizzle"."__drizzle_migrations" ("hash", "created_at")
+    VALUES ('21ebc8e1b516e28669770f339ca155de6052d55206e458fed93744660c896fc1', 1796395737194);
+    RAISE NOTICE 'Toegepast: 0085_omzet_correcties.';
+  END IF;
+END $jr_0085_omzet_correcties$;
+
