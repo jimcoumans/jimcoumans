@@ -19,7 +19,6 @@ import { klantPrijzen } from '@/lib/klantniveau-db'
 import { niveauInfo, pasKleur } from '@/lib/klantniveau'
 import { Menu } from '@/components/Menu'
 import { Avatar } from '@/components/Avatar'
-import { getHuidigeStappen } from '@/lib/klantreis'
 import { boek, draaiTerug, nieuweWallet, nieuweGebruiker, wisselToegang } from '../../actions'
 import { boekDienst, nieuweFactuur, zetFactuurStatus } from '../../service-actions'
 import { koppelMoneybirdContact, nieuwAbonnement } from '../../subscription-actions'
@@ -183,7 +182,6 @@ export default async function KlantPage({
   const pasNiveau = prijzen ? (prijzen.gestart ? prijzen.niveau : prijzen.verwacht.niveau) : null
   const vandaag = new Date().toISOString().slice(0, 10)
   const vast = contacten.find((c) => c.isPrimary)
-  const stap = (await getHuidigeStappen([klant.organization.id])).get(klant.organization.id) ?? null
   // Voor de kop: verlopen facturen. Moneybird wordt alleen gevraagd als het bedrijf gekoppeld is; dezelfde vraag als voor het budget.
   const mbVoorKop = moneybirdOphalen ? await moneybirdOphalen : null
   const mbKoppelingen = await contactenVan(klant.organization.id)
@@ -243,12 +241,6 @@ export default async function KlantPage({
                   <span className={`rounded-full px-2.5 py-0.5 text-xs ${organizationStatusStyles[klant.organization.status]}`}>
                     {organizationStatusLabels[klant.organization.status]}
                   </span>
-                  {stap && (
-                    <a href="?tab=klantreis" title={stap.titel}
-                      className={`rounded-full px-2.5 py-0.5 text-xs hover:underline ${stap.fase === 'Verkopen' ? 'bg-jr-lightblue text-jr-deepblue' : stap.fase === 'Starten' ? 'bg-[#F5EAFB] text-[#7E2FB0]' : 'bg-[#E6F7EB] text-[#1D7D3F]'}`}>
-                      {stap.titel}
-                    </a>
-                  )}
                   {klant.organization.intelligenceStatus && (
                     <span className="rounded-full bg-jr-blue/10 px-2.5 py-0.5 text-xs text-jr-blue">
                       Intelligence: {INTELLIGENCE_STATUS_NAAM[klant.organization.intelligenceStatus].toLowerCase()}
@@ -270,55 +262,6 @@ export default async function KlantPage({
                         {k}
                       </span>
                     ))}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {/* Wie je belt en wie het bij ons doet: dat zoek je als eerste. */}
-            <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:max-w-2xl">
-              <div className="rounded-xl bg-white p-4 shadow-sm">
-                <p className="text-xs text-gray-600">Contactpersoon</p>
-                {vast ?? contacten[0] ? (() => {
-                  const c = (vast ?? contacten[0])!
-                  const tel = c.mobile || c.phone
-                  return (
-                    <>
-                      <p className="mt-1 text-[15px]">
-                        <a href="?tab=contacten" className="hover:underline">{c.name}</a>
-                        {c.jobTitle && <span className="text-gray-600"> · {c.jobTitle}</span>}
-                      </p>
-                      <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
-                        {tel && <a href={`tel:${tel.replace(/\s+/g, '')}`} className="text-jr-link hover:underline">{tel}</a>}
-                        {c.email && <a href={`mailto:${c.email}`} className="text-jr-link break-all hover:underline">{c.email}</a>}
-                        {!tel && !c.email && <span className="text-gray-600">Geen telefoon of e-mail</span>}
-                      </p>
-                      {contacten.length > 1 && <p className="mt-1 text-xs text-gray-600">en {contacten.length - 1} {contacten.length === 2 ? 'ander' : 'anderen'}</p>}
-                    </>
-                  )
-                })() : (
-                  <p className="mt-1 text-[15px]">
-                    <a href="?tab=contacten" className="text-jr-link hover:underline">Contactpersoon toevoegen</a>
-                  </p>
-                )}
-              </div>
-              <div className="rounded-xl bg-white p-4 shadow-sm">
-                <p className="text-xs text-gray-600">Bij ons</p>
-                {eigenaren.length > 0 ? (
-                  <>
-                    <p className="mt-1 text-[15px]">
-                      {eigenaren[0]!.name ?? eigenaren[0]!.email}
-                      {eigenaren[0]!.role && <span className="text-gray-600"> · {eigenaren[0]!.role}</span>}
-                    </p>
-                    {eigenaren.length > 1 && (
-                      <p className="mt-1 text-[13px] text-gray-600">
-                        met {eigenaren.slice(1).map((e) => e.name ?? e.email).join(', ')}
-                      </p>
-                    )}
-                  </>
-                ) : (
-                  <p className="mt-1 text-[15px]">
-                    <a href="/beheer/portfolio" className="text-jr-link hover:underline">Nog niet toegewezen</a>
                   </p>
                 )}
               </div>
