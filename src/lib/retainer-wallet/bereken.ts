@@ -6,8 +6,24 @@ export type WalletRegel = {
   id: string
   titel: string
   datum: string | null
+  /** Wat er bij- of afgaat: bij een taak het netto bedrag, na partner- en incassovoordeel. */
   bedragCents: number
   bron: 'Moneybird' | 'ClickUp'
+  /** Bij een taak: bruto uit ClickUp en het voordeel dat het portaal ervan aftrekt. */
+  voordeel?: { brutoCents: number; partnerCents: number; incassoCents: number; partnerLabel: string }
+}
+
+/** Het voordeel op één taak, zoals het portaal het heeft vastgelegd (zie partnervoordeel-db.ts). */
+export type TaakVoordeel = { partnerCents: number; incassoCents: number; nettoCents: number; partnerLabel: string }
+
+/** Een ClickUp-taak die van het budget afgaat, met wat het portaal nodig heeft om de korting te bepalen. */
+export type TelbareTaak = {
+  id: string
+  titel: string
+  aangemaaktOp: Date | null
+  afgerondOp: string | null
+  brutoCents: number
+  minuten: number | null
 }
 
 type Retainerfactuur = {
@@ -53,10 +69,55 @@ function verkoopCents(taak: ClickUpTask) {
   return parseAmountToCents(bedrag)
 }
 
-export function berekenRetainerWallet(facturen: Retainerfactuur[], taken: ClickUpTask[], vanaf: string) {
+function minutenVan(taak: ClickUpTask): number | null {
+  const ms = Number(taak.time_spent)
+  return Number.isFinite(ms) && ms > 0 ? Math.round(ms / 60_000) : null
+}
+
+/**
+ * De taken die van het budget afgaan: afgerond, op het marketingabonnement,
+ * als opdracht, en met een verkooptarief. Taken zonder tarief worden geteld.
+ */
+export function telbareTaken(taken: ClickUpTask[]): { taken: TelbareTaak[]; zonderTarief: number } {
+  const uit: TelbareTaak[] = []
+  let zonderTarief = 0
+  for (const taak of new Map(taken.map((t) => [t.id, t])).values()) {
+    if (
+      vergelijk(taak.status?.status) !== 'afgerond'
+      || vergelijk(dropdownWaarde(taak, 'Boekplaats')) !== 'marketing abonnement'
+      || vergelijk(dropdownWaarde(taak, 'Balans')) !== 'opdracht'
+    ) {
+      continue
+    }
+    const bedrag = verkoopCents(taak)
+    if (bedrag === null) {
+      zonderTarief++
+      continue
+    }
+    const klaar = readTimestamp(taak.date_done) ?? readTimestamp(taak.date_closed)
+    uit.push({
+      id: taak.id,
+      titel: taak.name,
+      aangemaaktOp: readTimestamp(taak.date_created ?? null),
+      afgerondOp: klaar ? datumInNederland(klaar) : null,
+      brutoCents: bedrag,
+      minuten: minutenVan(taak),
+    })
+  }
+  return { taken: uit, zonderTarief }
+}
+
+export function berekenRetainerWallet(
+  facturen: Retainerfactuur[],
+  taken: ClickUpTask[],
+  vanaf: string,
+  voordelen: ReadonlyMap<string, TaakVoordeel> = new Map(),
+) {
   const regels: WalletRegel[] = []
   let bijgeschrevenCents = 0
   let besteedCents = 0
+  let brutoCents = 0
+  let voordeelCents = 0
   let zonderTarief = 0
 
   for (const factuur of new Map(facturen.map((f) => [f.id, f])).values()) {
@@ -72,27 +133,23 @@ export function berekenRetainerWallet(facturen: Retainerfactuur[], taken: ClickU
     })
   }
 
-  for (const taak of new Map(taken.map((t) => [t.id, t])).values()) {
-    if (
-      vergelijk(taak.status?.status) !== 'afgerond'
-      || vergelijk(dropdownWaarde(taak, 'Boekplaats')) !== 'marketing abonnement'
-      || vergelijk(dropdownWaarde(taak, 'Balans')) !== 'opdracht'
-    ) {
-      continue
-    }
-    const bedrag = verkoopCents(taak)
-    if (bedrag === null) {
-      zonderTarief++
-      continue
-    }
-    const datum = readTimestamp(taak.date_done) ?? readTimestamp(taak.date_closed)
-    besteedCents += bedrag
+  const telbaar = telbareTaken(taken)
+  zonderTarief = telbaar.zonderTarief
+  for (const taak of telbaar.taken) {
+    const v = voordelen.get(taak.id)
+    const netto = v ? v.nettoCents : taak.brutoCents
+    besteedCents += netto
+    brutoCents += taak.brutoCents
+    voordeelCents += taak.brutoCents - netto
     regels.push({
       id: `clickup:${taak.id}`,
-      titel: taak.name,
-      datum: datum ? datumInNederland(datum) : null,
-      bedragCents: bedrag === 0 ? 0 : -bedrag,
+      titel: taak.titel,
+      datum: taak.afgerondOp,
+      bedragCents: netto === 0 ? 0 : -netto,
       bron: 'ClickUp',
+      ...(v && (v.partnerCents !== 0 || v.incassoCents !== 0)
+        ? { voordeel: { brutoCents: taak.brutoCents, partnerCents: v.partnerCents, incassoCents: v.incassoCents, partnerLabel: v.partnerLabel } }
+        : {}),
     })
   }
 
@@ -102,6 +159,9 @@ export function berekenRetainerWallet(facturen: Retainerfactuur[], taken: ClickU
     saldoCents: bijgeschrevenCents - besteedCents,
     bijgeschrevenCents,
     besteedCents,
+    /** Wat de afgeronde taken bruto kostten, en wat er aan partner- en incassovoordeel af ging. */
+    brutoCents,
+    voordeelCents,
     zonderTarief,
     regels,
   }

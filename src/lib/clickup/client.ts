@@ -24,6 +24,8 @@ export type ClickUpTask = {
   date_done?: string | null
   due_date?: string | null
   time_estimate?: number | null
+  /** Getrackte tijd in milliseconden. */
+  time_spent?: number | string | null
   custom_fields?: ClickUpCustomField[]
   url?: string
 }

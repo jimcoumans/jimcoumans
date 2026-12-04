@@ -13,7 +13,7 @@
 
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm'
 import { db } from '@/db'
-import { klantNiveauInstellingen, klantNiveaus, klantOmzet, organizations, prijsafspraken } from '@/db/schema'
+import { klantNiveauInstellingen, klantNiveaus, klantOmzet, organizations, prijsafspraken, incassoWijzigingen } from '@/db/schema'
 import {
   kortingVoor,
   NIVEAUS,
@@ -472,7 +472,14 @@ export async function zetNiveauGroep(organizationId: string, hoofdId: string | n
 }
 
 export async function zetIncasso(organizationId: string, aan: boolean): Promise<void> {
-  await db.update(organizations).set({ automatischeIncasso: aan, updatedAt: new Date() }).where(eq(organizations.id, organizationId))
+  // De geschiedenis telt: een taak krijgt de incassokorting van de dag waarop hij is aangemaakt.
+  await db.transaction(async (tx) => {
+    const [oud] = await tx.select({ aan: organizations.automatischeIncasso }).from(organizations)
+      .where(eq(organizations.id, organizationId)).for('update')
+    if (!oud || oud.aan === aan) return
+    await tx.update(organizations).set({ automatischeIncasso: aan, updatedAt: new Date() }).where(eq(organizations.id, organizationId))
+    await tx.insert(incassoWijzigingen).values({ organizationId, aan })
+  })
 }
 
 /** Hoeveel klanten er per niveau in een jaar zitten, en wanneer dat berekend is. */

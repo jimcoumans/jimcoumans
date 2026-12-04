@@ -68,7 +68,20 @@ Incassovoordeel (1% korting)                          −   € 10,00
 - Onderaan staan de totalen, met het totale voordeel in de gekozen periode.
 - Het overzicht moet als PDF met de huisstijl, en als CSV voor de eigen administratie van de klant.
 
-## Wat er al is
+## Gebouwd (december 2026)
+
+- `taak_kortingen`: per ClickUp-taak de vastgelegde korting en de bedragen. Dit is de bron voor budget, overzicht en totalen.
+- `incasso_wijzigingen`: wanneer de incasso aan of uit ging, zodat een taak de incassokorting krijgt van de dag waarop hij is aangemaakt.
+- `verrekenTaken()` in `src/lib/partnervoordeel-db.ts`. Het legt de korting vast als het een taak voor het eerst ziet, op basis van `date_created`. Daarna werkt het alleen de bedragen bij.
+- `verreken()` in `src/lib/partnervoordeel.ts`: de rekenregels.
+- Het retainerbudget trekt het netto bedrag af en toont per boeking het bruto bedrag en het voordeel.
+- Nachtrun `netlify/functions/partnervoordeel.mts` om 23:20 UTC: voor alle retainerklanten, ook als niemand hun pagina opent.
+- Download via `/api/werkzaamheden`, als pdf of csv. De klant vindt het onder Activiteit, het team op de budgettab.
+- Totalen per maand en per klant op `/beheer/klantniveaus`, en "jullie voordeel dit jaar" op Mijn niveau.
+
+Nog niet gebouwd: de kortingsregels op facturen voor losse opdrachten in Moneybird, en de korting in de voorstelgenerator.
+
+## Wat er al was
 
 - `berekenRetainerWallet` leest de ClickUp-taken met deze voorwaarden:
   - de status is Afgerond;

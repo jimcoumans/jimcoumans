@@ -5,8 +5,10 @@ import { AppShell } from '@/components/AppShell'
 import { WalletKaart } from '@/components/WalletKaart'
 import { NiveauBalk } from '@/components/NiveauBalk'
 import { klantPrijzen } from '@/lib/klantniveau-db'
+import { voordeelVanKlant } from '@/lib/partnervoordeel-db'
 import { niveauInfo, pasKleur, programmaGestart, VOLGORDE } from '@/lib/klantniveau'
-import { formatEuro } from '@/lib/money'
+import { formatCents, formatEuro } from '@/lib/money'
+import { datumInNederland } from '@/lib/moneybird/planning'
 
 export const metadata: Metadata = { title: 'Mijn niveau' }
 
@@ -25,7 +27,8 @@ export default async function NiveauPage() {
   // Voor 1 januari 2027 bestaat de pagina voor klanten nog niet.
   if (!programmaGestart()) redirect('/')
 
-  const p = await klantPrijzen(organizationId)
+  const [p, voordeel] = await Promise.all([klantPrijzen(organizationId), voordeelVanKlant(organizationId, Number(datumInNederland(new Date()).slice(0, 4)))])
+  const voordeelCents = voordeel.partnerCents + voordeel.incassoCents
   const info = niveauInfo(p.niveau, p.niveaus)
   const huidigIndex = VOLGORDE.indexOf(p.niveau)
 
@@ -64,6 +67,13 @@ export default async function NiveauPage() {
                 {p.incasso ? ', plus 1% omdat jullie via automatische incasso betalen.' : '. Met automatische incasso komt er 1% bij.'}
               </p>
             </>
+          )}
+          {voordeelCents > 0 && (
+            <p className="mt-4 rounded-lg bg-jr-lightblue px-4 py-3 text-sm">
+              Jullie voordeel in {p.jaar} tot nu: <strong className="tabular font-semibold">{formatCents(voordeelCents)}</strong>,
+              over {voordeel.taken} {voordeel.taken === 1 ? 'opdracht' : 'opdrachten'}.{' '}
+              <a href="/activiteit" className="text-jr-link hover:underline">Overzicht downloaden</a>
+            </p>
           )}
           <p className="mt-4 text-sm text-gray-600">
             Op alles wat wij zelf maken en doen. Niet op advertentiebudget, licenties, drukwerk en hosting.

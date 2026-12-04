@@ -9,6 +9,7 @@ import {
 import { AppShell } from '@/components/AppShell'
 import { RetainerWalletOverzicht } from '@/components/RetainerWalletOverzicht'
 import { leesPortaalRetainerWallet } from '@/lib/retainer-wallet/laden'
+import { WerkzaamhedenDownload } from '@/components/WerkzaamhedenDownload'
 import { TransactionList } from '@/components/TransactionList'
 import { formatCents } from '@/lib/money'
 import { categoryColor } from '@/lib/chart-colors'
@@ -43,6 +44,9 @@ export default async function ActiviteitPage({
     return (
       <AppShell user={user} actief="activiteit" meekijken={meekijken}>
         <h1 className="mb-4 text-[28px] sm:text-[32px]">Activiteit</h1>
+        <div className="mb-6">
+          <WerkzaamhedenDownload />
+        </div>
         <RetainerWalletOverzicht wallet={retainerWallet} limiet={PER_PAGINA} offset={(pagina - 1) * PER_PAGINA} />
         {retainerWallet.ok && (
           <nav aria-label="Pagina’s met boekingen" className="mt-4 flex gap-5 text-sm text-jr-link">

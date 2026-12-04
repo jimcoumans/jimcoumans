@@ -61,3 +61,8 @@
 # 00:05 Nederlandse wintertijd. Zie netlify/functions/klantniveaus.mts.
 [functions."klantniveaus"]
   schedule = "5 23 * * *"
+
+# Elke nacht het partnervoordeel per ClickUp-taak voor alle retainerklanten,
+# zodat de totalen kloppen. Na de klantniveaus. Zie netlify/functions/partnervoordeel.mts.
+[functions."partnervoordeel"]
+  schedule = "20 23 * * *"
