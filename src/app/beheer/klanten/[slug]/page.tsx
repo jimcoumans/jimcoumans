@@ -19,6 +19,7 @@ import { klantPrijzen } from '@/lib/klantniveau-db'
 import { niveauInfo, pasKleur } from '@/lib/klantniveau'
 import { Menu } from '@/components/Menu'
 import { Avatar } from '@/components/Avatar'
+import { getHuidigeStappen } from '@/lib/klantreis'
 import { boek, draaiTerug, nieuweWallet, nieuweGebruiker, wisselToegang } from '../../actions'
 import { boekDienst, nieuweFactuur, zetFactuurStatus } from '../../service-actions'
 import { koppelMoneybirdContact, nieuwAbonnement } from '../../subscription-actions'
@@ -133,7 +134,7 @@ export default async function KlantPage({
     && process.env.MONEYBIRD_API_TOKEN && process.env.MONEYBIRD_ADMINISTRATION_ID
     && !klant.organization.moneybirdContactId
   const walletIngesteld = klant.organization.walletFacturenVanaf && klant.organization.walletClickupListId
-  const moneybirdOphalen = tab === 'budget' || walletIngesteld ? leesMoneybirdFacturen(klant.organization.id) : undefined
+  const moneybirdOphalen = klant.organization.moneybirdContactId ? leesMoneybirdFacturen(klant.organization.id) : undefined
   const [facturen, diensten, team, abonnementen, contacten, accounts, partnerLinks, allePartners, moneybirdFacturen, moneybirdContacten, retainerWallet] =
     await Promise.all([
       getOrganizationInvoices(klant.organization.id, 20),
@@ -182,6 +183,9 @@ export default async function KlantPage({
   const pasNiveau = prijzen ? (prijzen.gestart ? prijzen.niveau : prijzen.verwacht.niveau) : null
   const vandaag = new Date().toISOString().slice(0, 10)
   const vast = contacten.find((c) => c.isPrimary)
+  const stap = (await getHuidigeStappen([klant.organization.id])).get(klant.organization.id) ?? null
+  // Voor de kop: verlopen facturen. Moneybird wordt alleen gevraagd als het bedrijf gekoppeld is; dezelfde vraag als voor het budget.
+  const mbVoorKop = moneybirdOphalen ? await moneybirdOphalen : null
   const mbKoppelingen = await contactenVan(klant.organization.id)
 
   // Het budget in één oogopslag: wat er elke maand bijkomt, wat er nu staat
@@ -195,6 +199,28 @@ export default async function KlantPage({
   const saldo = retainerWallet
     ? (retainerWallet.ok ? retainerWallet.saldoCents : laatste?.cents ?? null)
     : klant.wallets.reduce((som, w) => som + (w.balance?.balanceCents ?? 0), 0)
+  const o = klant.organization
+  const website = o.website?.replace(/^https?:\/\//, '').replace(/\/$/, '')
+  const kern: React.ReactNode[] = [
+    o.industry,
+    o.city,
+    website && (
+      <a href={o.website!.startsWith('http') ? o.website! : `https://${o.website}`} className="text-jr-link hover:underline" rel="noreferrer noopener" target="_blank">
+        {website}
+      </a>
+    ),
+    o.clientSince && `klant sinds ${o.clientSince.toLocaleDateString('nl-NL', { month: 'short', year: 'numeric', timeZone: 'Europe/Amsterdam' })}`,
+    o.customerNumber && `klant ${o.customerNumber}`,
+  ].filter(Boolean)
+  const verlopen = mbVoorKop?.ok ? mbVoorKop.facturen.filter((f) => f.status === 'Verlopen' || f.status === 'Herinnerd').length : 0
+  const klantStatus = o.status === 'client'
+  const aandacht = [
+    contacten.length === 0 && { tekst: 'Geen contactpersoon', href: '?tab=contacten' },
+    klantStatus && !o.moneybirdContactId && { tekst: 'Niet gekoppeld aan Moneybird', href: '/beheer/moneybird-koppelen' },
+    saldo !== null && saldo < 0 && { tekst: 'Budget in de min', href: '?tab=budget' },
+    verlopen > 0 && { tekst: verlopen === 1 ? '1 factuur over de vervaldatum' : `${verlopen} facturen over de vervaldatum`, href: '?tab=budget' },
+    klantStatus && klant.users.length === 0 && { tekst: 'Kan nog niet inloggen', href: '?tab=contacten' },
+  ].filter((a): a is { tekst: string; href: string } => !!a)
   const volgende = actief
     .map((a) => a.nextBillingOn)
     .filter((d): d is Date => d !== null)
@@ -207,52 +233,108 @@ export default async function KlantPage({
         </a>
 
         <div className="mt-2 mb-6 flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
-          <div className="flex min-w-0 items-start gap-4">
-            {/* Het logo vierkant, zoals in de bedrijvenlijst: een logo is zelden rond. */}
-            <Avatar naam={klant.organization.name} imageId={klant.organization.logoImageId} maat={64} rond={false} />
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-3">
-              <h1 className="text-[28px] sm:text-[32px]">{klant.organization.name}</h1>
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-xs ${organizationStatusStyles[klant.organization.status]}`}
-              >
-                {organizationStatusLabels[klant.organization.status]}
-              </span>
-              {klant.organization.intelligenceStatus && (
-                <span className="rounded-full bg-jr-blue/10 px-2.5 py-0.5 text-xs text-jr-blue">
-                  Intelligence: {INTELLIGENCE_STATUS_NAAM[klant.organization.intelligenceStatus].toLowerCase()}
-                </span>
-              )}
-              <form action={startMeekijken}>
-                <input type="hidden" name="organizationId" value={klant.organization.id} />
-                <button type="submit" className="rounded-full border border-gray-300 bg-white px-3 py-1 text-xs hover:border-jr-blue hover:text-jr-blue" title="Bekijk het portaal precies zoals deze klant het ziet">
-                  Portaal bekijken als klant
-                </button>
-              </form>
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 items-start gap-4">
+              {/* Het logo vierkant, zoals in de bedrijvenlijst: een logo is zelden rond. */}
+              <Avatar naam={klant.organization.name} imageId={klant.organization.logoImageId} maat={64} rond={false} />
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h1 className="text-[28px] sm:text-[32px]">{klant.organization.name}</h1>
+                  <span className={`rounded-full px-2.5 py-0.5 text-xs ${organizationStatusStyles[klant.organization.status]}`}>
+                    {organizationStatusLabels[klant.organization.status]}
+                  </span>
+                  {stap && (
+                    <a href="?tab=klantreis" title={stap.titel}
+                      className={`rounded-full px-2.5 py-0.5 text-xs hover:underline ${stap.fase === 'Verkopen' ? 'bg-jr-lightblue text-jr-deepblue' : stap.fase === 'Starten' ? 'bg-[#F5EAFB] text-[#7E2FB0]' : 'bg-[#E6F7EB] text-[#1D7D3F]'}`}>
+                      {stap.titel}
+                    </a>
+                  )}
+                  {klant.organization.intelligenceStatus && (
+                    <span className="rounded-full bg-jr-blue/10 px-2.5 py-0.5 text-xs text-jr-blue">
+                      Intelligence: {INTELLIGENCE_STATUS_NAAM[klant.organization.intelligenceStatus].toLowerCase()}
+                    </span>
+                  )}
+                  <form action={startMeekijken}>
+                    <input type="hidden" name="organizationId" value={klant.organization.id} />
+                    <button type="submit" className="rounded-full border border-gray-300 bg-white px-3 py-1 text-xs hover:border-jr-blue hover:text-jr-blue" title="Bekijk het portaal precies zoals deze klant het ziet">
+                      Portaal bekijken als klant
+                    </button>
+                  </form>
+                </div>
+                {/* Wie het is, in één regel. De rest staat bij Klantprofiel. */}
+                {kern.length > 0 && (
+                  <p className="mt-1 text-[15px] text-gray-600">
+                    {kern.map((k, n) => (
+                      <span key={n}>
+                        {n > 0 && ' · '}
+                        {k}
+                      </span>
+                    ))}
+                  </p>
+                )}
+              </div>
             </div>
-          {/* Wat het bedrijf is en waar het zit. Telefoon en contactpersoon
-              horen bij Contacten, het aantal wallets bij Budget. */}
-          <p className="mt-1 text-[15px] text-gray-600">
-            {[klant.organization.industry, klant.organization.city].filter(Boolean).join(' · ')}
-            {klant.organization.website && (
-              <>
-                {(klant.organization.industry || klant.organization.city) && ' · '}
-                <a
-                  href={
-                    klant.organization.website.startsWith('http')
-                      ? klant.organization.website
-                      : `https://${klant.organization.website}`
-                  }
-                  className="text-jr-link hover:underline"
-                  rel="noreferrer noopener"
-                  target="_blank"
-                >
-                  {klant.organization.website.replace(/^https?:\/\//, '').replace(/\/$/, '')}
-                </a>
-              </>
+
+            {/* Wie je belt en wie het bij ons doet: dat zoek je als eerste. */}
+            <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:max-w-2xl">
+              <div className="rounded-xl bg-white p-4 shadow-sm">
+                <p className="text-xs text-gray-600">Contactpersoon</p>
+                {vast ?? contacten[0] ? (() => {
+                  const c = (vast ?? contacten[0])!
+                  const tel = c.mobile || c.phone
+                  return (
+                    <>
+                      <p className="mt-1 text-[15px]">
+                        <a href="?tab=contacten" className="hover:underline">{c.name}</a>
+                        {c.jobTitle && <span className="text-gray-600"> · {c.jobTitle}</span>}
+                      </p>
+                      <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
+                        {tel && <a href={`tel:${tel.replace(/\s+/g, '')}`} className="text-jr-link hover:underline">{tel}</a>}
+                        {c.email && <a href={`mailto:${c.email}`} className="text-jr-link break-all hover:underline">{c.email}</a>}
+                        {!tel && !c.email && <span className="text-gray-600">Geen telefoon of e-mail</span>}
+                      </p>
+                      {contacten.length > 1 && <p className="mt-1 text-xs text-gray-600">en {contacten.length - 1} {contacten.length === 2 ? 'ander' : 'anderen'}</p>}
+                    </>
+                  )
+                })() : (
+                  <p className="mt-1 text-[15px]">
+                    <a href="?tab=contacten" className="text-jr-link hover:underline">Contactpersoon toevoegen</a>
+                  </p>
+                )}
+              </div>
+              <div className="rounded-xl bg-white p-4 shadow-sm">
+                <p className="text-xs text-gray-600">Bij ons</p>
+                {eigenaren.length > 0 ? (
+                  <>
+                    <p className="mt-1 text-[15px]">
+                      {eigenaren[0]!.name ?? eigenaren[0]!.email}
+                      {eigenaren[0]!.role && <span className="text-gray-600"> · {eigenaren[0]!.role}</span>}
+                    </p>
+                    {eigenaren.length > 1 && (
+                      <p className="mt-1 text-[13px] text-gray-600">
+                        met {eigenaren.slice(1).map((e) => e.name ?? e.email).join(', ')}
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <p className="mt-1 text-[15px]">
+                    <a href="/beheer/portfolio" className="text-jr-link hover:underline">Nog niet toegewezen</a>
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Alleen als er iets is. Elk punt leidt naar waar je het oplost. */}
+            {aandacht.length > 0 && (
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <span className="text-xs text-gray-600">Aandacht nodig:</span>
+                {aandacht.map((a) => (
+                  <a key={a.tekst} href={a.href} className="bg-jr-orange/10 rounded-full px-2.5 py-1 text-xs text-[#94590A] hover:underline">
+                    {a.tekst}
+                  </a>
+                ))}
+              </div>
             )}
-          </p>
-          </div>
           </div>
           {/* Het actuele budget, rechtsboven: als pas in de kleur van het klantniveau. */}
           <div className="w-full max-w-[280px] sm:text-right">
